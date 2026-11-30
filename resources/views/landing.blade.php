@@ -297,6 +297,7 @@
                         </a>
                         <div class="nav-links">
                             <a href="/live-map">Live map</a>
+                            <a href="/records">Records</a>
                             <a href="/how-to">How-To</a>
                             <a href="#windows">In vatSys</a>
                         </div>
@@ -432,6 +433,7 @@
                     OzServer &mdash; &copy; Joshua Micallef | 2026{{ date('Y') > 2026 ? '-'.date('Y') : '' }}
                 </span>
                 <a href="/live-map">Live map</a>
+                <a href="/records">Records</a>
                 <a href="/how-to">How-To</a>
                 <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Website">GitHub</a>
                 <span class="note">For flight simulation only.</span>

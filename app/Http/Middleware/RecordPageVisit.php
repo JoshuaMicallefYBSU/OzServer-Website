@@ -13,7 +13,7 @@ use Throwable;
  *
  * The first request for a page records a row and sets a cookie for that page holding only the time
  * it was opened, kept for an hour; while the cookie is there, the page is not counted again.
- * Used as `visit:home`, `visit:how-to` or `visit:map`.
+ * Used as `visit:home`, `visit:map` and so on: any page in PageVisits::PAGES.
  *
  * Not counted: HEAD requests, the live map embedded in the /console, and clients that say they are
  * a bot. A failure to record never stops the page being served.

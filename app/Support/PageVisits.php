@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class PageVisits
 {
-    public const PAGES = ['home' => 'Homepage', 'how-to' => 'How-To', 'map' => 'Live map'];
+    public const PAGES = ['home' => 'Homepage', 'how-to' => 'How-To', 'map' => 'Live map', 'records' => 'Records', 'event-review' => 'Event review'];
 
     private const TABLE = 'page_visits';
 

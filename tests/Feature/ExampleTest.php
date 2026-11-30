@@ -90,7 +90,7 @@ class ExampleTest extends TestCase
     {
         Http::fake(['*/api/v1/map/sector-shapes' => Http::response([])]);
 
-        $pages = ['/', '/how-to', '/live-map'];
+        $pages = ['/', '/how-to', '/live-map', '/records', '/event-review/21853'];
 
         foreach ($pages as $page) {
             $this->get($page)->assertOk()->assertSee('href="/favicon.svg?v=', false);

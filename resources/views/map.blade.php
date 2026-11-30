@@ -1,9 +1,11 @@
+{{-- The live map, and - with $review, a VATSIM event id - the same map playing back that event's
+     recording (/event-review). --}}
 <!DOCTYPE html>
 <html lang="en">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>OzServer | Live Map</title>
+        <title>OzServer | {{ isset($review) ? 'Event review' : 'Live Map' }}</title>
         @include('partials.icons')
         <meta name="mapbox-token" content="{{ config('services.mapbox.token') }}">
         <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet">
@@ -240,13 +242,43 @@
                the server comes from the URL. */
             .oz-embed .oz-sidebar, .oz-embed .oz-detail, .oz-embed #oz-server-select, .oz-embed #oz-routes-btn { display: none !important; }
             .oz-embed .oz-topbar { top: 8px; left: 8px; right: 8px; height: 38px; }
+
+            /* ---------- event review (/event-review): the player in place of the live controls ---------- */
+            /* A review is of sectors and flights: requests, activity and ATIS are the live map's. */
+            .oz-review #oz-server-select, .oz-review #oz-live, .oz-review .oz-live-only { display: none !important; }
+            .oz-review .oz-detail { max-height: calc(100% - 156px); }
+            .oz-review .mapboxgl-ctrl-bottom-right, .oz-review .mapboxgl-ctrl-bottom-left { bottom: 76px; }
+            .oz-review .oz-topbar .oz-btn { text-decoration: none; color: var(--text); }
+            .oz-event { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+            .oz-player { left: 364px; right: 12px; bottom: 12px; height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+            .oz-player #oz-play { width: 74px; }
+            .oz-player input[type=range] { flex: 1; min-width: 60px; accent-color: var(--accent); margin: 0; }
+            .oz-track { flex: 1; min-width: 60px; display: flex; flex-direction: column; gap: 5px; }
+            /* Which part of the recording is the event itself, the rest being what led up to it and after. */
+            .oz-track i { display: block; height: 3px; border-radius: 2px; margin: 0 8px; background: rgba(255, 255, 255, .12); }
+            .oz-clock { font-family: var(--mono); font-size: 15px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 96px; }
+            .oz-clock small { display: block; font-size: 11px; color: var(--muted); }
+            .oz-player select { background: #0E1626; color: var(--text); border: 1px solid rgba(255, 255, 255, .15); border-radius: 6px; padding: 5px 6px; font: inherit; }
+            .oz-message { top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; padding: 22px 26px; max-width: 420px; text-align: center; line-height: 1.5; }
+            .oz-message[hidden] { display: none; }
+            .oz-message a { color: var(--accent); }
+            @media (max-width: 900px) {
+                .oz-player { left: 12px; bottom: calc(42% + 22px); gap: 8px; }
+                .oz-review .oz-detail { max-height: 34%; }
+                .oz-review .mapboxgl-ctrl-bottom-right, .oz-review .mapboxgl-ctrl-bottom-left { bottom: calc(42% + 86px); }
+                .oz-clock small { display: none; }
+            }
         </style>
     </head>
-    <body>
+    <body @class(['oz-review' => isset($review)])>
         <div id="map"></div>
 
         <header class="oz-panel oz-topbar">
-            <a class="oz-brand" href="/" title="OzServer home">@include('partials.mark')OzServer <span>Live map</span></a>
+            <a class="oz-brand" href="/" title="OzServer home">@include('partials.mark')OzServer <span>{{ isset($review) ? 'Event review' : 'Live map' }}</span></a>
+            @isset($review)
+                <a class="oz-btn" href="/records">All events</a>
+                <span class="oz-event" id="oz-event"></span>
+            @endisset
             <select id="oz-server-select" aria-label="Server"></select>
             <div class="oz-regions" id="oz-regions" role="group" aria-label="Airspace"></div>
             <div class="oz-stats" id="oz-stats"></div>
@@ -258,9 +290,9 @@
             <nav class="oz-tabs" id="oz-tabs">
                 <button data-tab="controllers" class="active">ATC</button>
                 <button data-tab="sectors">Sectors</button>
-                <button data-tab="requests">Requests<span class="oz-badge warn" id="oz-req-badge" hidden></span></button>
+                <button class="oz-live-only" data-tab="requests">Requests<span class="oz-badge warn" id="oz-req-badge" hidden></span></button>
                 <button data-tab="flights">Flights</button>
-                <button data-tab="activity">Activity<span class="oz-badge accent" id="oz-feed-badge" hidden></span></button>
+                <button class="oz-live-only" data-tab="activity">Activity<span class="oz-badge accent" id="oz-feed-badge" hidden></span></button>
             </nav>
             <div class="oz-tab-body" data-body="controllers" id="oz-controllers"></div>
             <div class="oz-tab-body" data-body="sectors" hidden>
@@ -284,20 +316,20 @@
                 <label><input type="checkbox" data-layer="aircraft"> Aircraft</label>
                 <label><input type="checkbox" data-layer="acLabels"> Callsigns</label>
                 <label><input type="checkbox" data-layer="aerodromes"> Departures / completed</label>
-                <label><input type="checkbox" data-layer="requests"> Requests</label>
-                <label><input type="checkbox" data-layer="atis"> ATIS</label>
+                <label class="oz-live-only"><input type="checkbox" data-layer="requests"> Requests</label>
+                <label class="oz-live-only"><input type="checkbox" data-layer="atis"> ATIS</label>
             </div>
             <div class="oz-legend">
                 <span><i class="oz-swatch" style="--c:#5B8CFF"></i>Online</span>
                 <span><i class="oz-swatch" style="--c:#A9C1FF"></i>Highlighted</span>
                 <span><i class="l-sel"></i>Selected</span>
-                <span><i class="l-req"></i>Requested</span>
+                <span class="oz-live-only"><i class="l-req"></i>Requested</span>
                 <span><i class="oz-swatch" style="--c:#E6BE7C"></i>Held without the plugin</span>
                 <span><i class="l-tri" style="--c:#16a34a"></i>Owned tag</span>
                 <span><i class="l-tri" style="--c:#94a3b8"></i>No owner</span>
                 <span><i class="l-box"></i>Not coupled</span>
-                <span><i class="l-atis"></i>ATIS on air</span>
-                <span><i class="l-atis saved"></i>ATIS saved, station offline</span>
+                <span class="oz-live-only"><i class="l-atis"></i>ATIS on air</span>
+                <span class="oz-live-only"><i class="l-atis saved"></i>ATIS saved, station offline</span>
                 <span><b style="color:#4ade80">▲</b>Awaiting departure</span>
                 <span><b style="color:#f87171">▼</b>Completed</span>
                 <span><i class="l-ho"></i>Handoff</span>
@@ -305,6 +337,20 @@
         </aside>
 
         <section class="oz-panel oz-detail" id="oz-detail" hidden></section>
+
+        @isset($review)
+            <div class="oz-panel oz-player" id="oz-player" hidden>
+                <button type="button" class="oz-btn" id="oz-play">Play</button>
+                <div class="oz-clock"><span id="oz-time"></span><small id="oz-date"></small></div>
+                <div class="oz-track"><input type="range" id="oz-scrub" step="1" aria-label="Time"><i id="oz-span"></i></div>
+                <select id="oz-speed" aria-label="Playback speed">
+                    @foreach ([1, 5, 10, 30, 60, 120] as $speed)
+                        <option value="{{ $speed }}" @selected($speed === 10)>{{ $speed }}x</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="oz-panel oz-message" id="oz-message" role="status">Loading the recording…</div>
+        @endisset
 
         <script>
             // ------------------------------------------------------------------------------------
@@ -337,9 +383,16 @@
                 { value: 'mexico', label: 'Mexico' },
                 { value: 'new-zealand', label: 'New Zealand' },
             ];
-            let currentServer = new URLSearchParams(window.location.search).get('server');
+            // The event being played back, or null on the live map - see "event review" below.
+            const REVIEW_ID = @json($review ?? null);
+            const REVIEW = REVIEW_ID !== null;
+            let reviewMs = 0; // the moment being shown, epoch ms
+            // The time this page is about: now, or the moment being played back.
+            const nowMs = () => REVIEW ? reviewMs : Date.now();
+
+            let currentServer = REVIEW ? 'live' : new URLSearchParams(window.location.search).get('server');
             // Embedded in the /console: the map and its stats only - see .oz-embed.
-            const EMBEDDED = new URLSearchParams(window.location.search).get('embed') === '1';
+            const EMBEDDED = !REVIEW && new URLSearchParams(window.location.search).get('embed') === '1';
             if (EMBEDDED) document.body.classList.add('oz-embed');
 
             const TYPE_RANK = { FMP: 0, CTR: 1, FSS: 1, APP: 2, DEP: 2, TWR: 3, GND: 4, DEL: 4 };
@@ -498,7 +551,7 @@
             }
             function ago(iso) {
                 if (!iso) return '';
-                const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+                const s = Math.max(0, Math.round((nowMs() - new Date(iso).getTime()) / 1000));
                 if (s < 60) return `${s}s`;
                 if (s < 3600) return `${Math.floor(s / 60)}m`;
                 return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
@@ -834,7 +887,9 @@
             function writeHash() {
                 const sel = state.selection;
                 const hash = sel ? `#${sel.kind}=${encodeURIComponent(sel.id)}` : '';
-                history.replaceState(null, '', `/live-map?server=${encodeURIComponent(currentServer)}${hash}`);
+                history.replaceState(null, '', REVIEW
+                    ? `/event-review/${REVIEW_ID}?t=${Math.round(reviewMs / 1000)}${hash}`
+                    : `/live-map?server=${encodeURIComponent(currentServer)}${hash}`);
             }
             function readHash() {
                 const match = /^#(controller|sector|flight|request)=(.+)$/.exec(window.location.hash);
@@ -1147,24 +1202,29 @@
                 return sel?.kind === 'flight' && !!state.flightsByCallsign.get(sel.id)?.has_route;
             }
 
+            function setRoutes(rows) {
+                routes.clear();
+                // A point with no usable position is dropped - anything can be pushed as a route -
+                // and the next-waypoint index moved back by however many of those came before it.
+                const usable = (p) => !!p && onGlobe(p.lat, p.lon);
+                for (const row of rows) {
+                    if (!Array.isArray(row.route_points)) continue;
+                    const next = Number.isInteger(row.route_next_index) ? row.route_next_index : 0;
+                    const droppedBefore = row.route_points.slice(0, Math.max(next, 0)).filter((p) => !usable(p)).length;
+                    routes.set(row.callsign, { points: row.route_points.filter(usable), next: next - droppedBefore });
+                }
+                routesLoaded = true;
+                renderRoutes();
+            }
+
             async function refreshRoutes() {
                 if (!routesWanted()) return;
+                if (REVIEW) { setRoutes(reviewRoutes()); return; }
                 const server = currentServer;
                 try {
                     const rows = await getJson('/api/v1/map/routes');
                     if (server !== currentServer) return;
-                    routes.clear();
-                    // A point with no usable position is dropped - anything can be pushed as a route -
-                    // and the next-waypoint index moved back by however many of those came before it.
-                    const usable = (p) => !!p && onGlobe(p.lat, p.lon);
-                    for (const row of rows) {
-                        if (!Array.isArray(row.route_points)) continue;
-                        const next = Number.isInteger(row.route_next_index) ? row.route_next_index : 0;
-                        const droppedBefore = row.route_points.slice(0, Math.max(next, 0)).filter((p) => !usable(p)).length;
-                        routes.set(row.callsign, { points: row.route_points.filter(usable), next: next - droppedBefore });
-                    }
-                    routesLoaded = true;
-                    renderRoutes();
+                    setRoutes(rows);
                 } catch (error) {
                     console.warn(error);
                 }
@@ -1248,7 +1308,7 @@
             // means nobody who can see the aircraft is updating it.
             const STALE_AFTER_S = 60;
             function responsibleBlock(f) {
-                if (f.controlling_callsign) return "";
+                if (f.controlling_callsign || REVIEW) return "";
                 const sector = f.authority_sector;
                 const owner = sector ? state.owners.get(sector)?.callsign : null;
                 const age = f.last_seen_at ? (Date.now() - new Date(f.last_seen_at).getTime()) / 1000 : Infinity;
@@ -1346,12 +1406,14 @@
                     ['Awaiting dep', `<span style="color:#4ade80">▲${awaiting}</span>`],
                     ['Completed', `<span style="color:#f87171">▼${completed}</span>`],
                     ['Handoffs', handovers, handovers ? 'warn' : ''],
-                ].map(([label, value, cls]) => `<div class="oz-stat ${cls ?? ''}"><b>${value}</b><small>${label}</small></div>`).join('');
+                ].filter(([label]) => !REVIEW || label !== 'Pending requests')
+                    .map(([label, value, cls]) => `<div class="oz-stat ${cls ?? ''}"><b>${value}</b><small>${label}</small></div>`).join('');
 
                 const reqBadge = document.getElementById('oz-req-badge');
                 reqBadge.hidden = !pendingGroups;
                 reqBadge.textContent = pendingGroups;
 
+                if (REVIEW) return;
                 const live = document.getElementById('oz-live');
                 live.classList.toggle('on', state.streamOpen);
                 live.querySelector('span').textContent = (state.streamOpen ? 'Live' : 'Polling')
@@ -1377,7 +1439,7 @@
                                 <div class="oz-sub">${esc(home?.full_name || c.home_sector || 'covering only')}${c.frequency ? ' · ' + esc(freq(c.frequency)) : ''}</div>
                             </div>
                             <div class="oz-right">${c.sectors.length} sect<br>${flights} a/c</div>
-                            <i class="oz-dot ${presence(c)}" title="${c.online ? 'Online' : 'Not heard from in ' + ago(c.last_seen_at)}"></i>
+                            <i class="oz-dot ${presence(c)}" title="${c.online ? 'Online' : c.last_seen_at ? 'Not heard from in ' + ago(c.last_seen_at) : 'Not responding'}"></i>
                         </button>`;
                 }).join('');
 
@@ -1535,10 +1597,10 @@
                     ['Label', [f.c_prompt ? 'C' : null, f.otd_left ? `Left ${f.otd_left} NM` : null, f.otd_right ? `Right ${f.otd_right} NM` : null].filter(Boolean).join(' · ')],
                     ['Rules', f.flight_rules],
                     ['State', f.state ? f.state.replace('STATE_', '').toLowerCase() : null],
-                    ['Plugin update', f.last_seen_at ? `${ago(f.last_seen_at)} ago` : null],
+                    ['Plugin update', f.last_seen_at && !REVIEW ? `${ago(f.last_seen_at)} ago` : null],
                     // Set by the API when no plugin has updated this record for 15 s: the position
                     // (and level, speed, heading) is then VATSIM's datafeed's, pulled every 15 s.
-                    ['Position', f.datafeed_position_at ? `VATSIM datafeed, ${ago(f.datafeed_position_at)} ago` : null],
+                    ['Position', f.datafeed_position_at && !REVIEW ? `VATSIM datafeed, ${ago(f.datafeed_position_at)} ago` : null],
                 ].filter(([, v]) => v);
                 return `
                     <div class="oz-detail-head">
@@ -1602,10 +1664,10 @@
                         <button class="oz-close" data-close>×</button>
                     </div>
                     <dl class="oz-kv">
-                        <dt>CID</dt><dd>${esc(c.cid)}</dd>
+                        ${c.cid != null ? `<dt>CID</dt><dd>${esc(c.cid)}</dd>` : ''}
                         <dt>Position</dt><dd>${home ? esc(home.full_name || home.name) : '<span style="color:var(--faint)">none - covering others only</span>'}</dd>
                         ${c.frequency ? `<dt>Frequency</dt><dd>${esc(freq(c.frequency))}</dd>` : ''}
-                        <dt>Presence</dt><dd>${c.online ? '<span style="color:var(--good)">online</span>' : `<span style="color:var(--warn)">not heard from for ${ago(c.last_seen_at)}</span>`}</dd>
+                        <dt>Presence</dt><dd>${c.online ? '<span style="color:var(--good)">online</span>' : `<span style="color:var(--warn)">${c.last_seen_at ? `not heard from for ${ago(c.last_seen_at)}` : 'not responding'}</span>`}</dd>
                     </dl>
                     ${c.is_flow && c.sectors.some((n) => state.shapes.get(n)?.type !== 'FMP')
                         ? '<div class="oz-note-box flow">FMP is covering ENR/TMA airspace as temporary relief for the controller who normally holds it.</div>' : ''}
@@ -1706,7 +1768,7 @@
             // ---------------- activity feed (diffing successive snapshots) ----------------
 
             function pushFeed(type, html, select = null) {
-                state.feed.unshift({ at: Date.now(), type, html, select });
+                state.feed.unshift({ at: nowMs(), type, html, select });
                 if (state.feed.length > FEED_LIMIT) state.feed.length = FEED_LIMIT;
                 if (state.activeTab !== 'activity') state.unseenFeed++;
             }
@@ -2160,9 +2222,315 @@
                 renderAll();
             }
 
+            // ---------------- event review ----------------
+            //
+            // On /event-review this page plays a recording back instead of following the network: the
+            // API's frames (GET /records/:id/frames, one every 15 s or so) are put into `state` exactly
+            // as the live endpoints' answers are, and everything above draws them unchanged. Read in
+            // chunks of CHUNK_S as playback reaches them.
+
+            const CHUNK_S = 600;
+            const MAX_CHUNKS = 12;
+            // Further apart than this, two frames have a gap in the recording between them: nothing is
+            // moved smoothly across it, and playback jumps it.
+            const GAP_S = 90;
+            const review = {
+                event: null, times: [], chunks: new Map(), // chunk number -> { frames: Map(at -> frame), blobs, columns, used }
+                loading: new Set(), failedAt: new Map(),
+                shown: -1, playing: false, waiting: false,
+                frame: null, rows: new Map(), nextRows: null,
+                panelsDirty: false, lastPanels: 0, lastStep: 0, held: false, scrubbing: false,
+            };
+
+            const chunkOf = (at) => Math.floor(at / CHUNK_S);
+
+            function loadedFrame(at) {
+                const chunk = review.chunks.get(chunkOf(at));
+                const frame = chunk?.frames.get(at);
+                if (!frame) return null;
+                chunk.used = performance.now();
+                return { ...frame, chunk };
+            }
+
+            async function loadChunk(number) {
+                if (review.loading.has(number)) return;
+                // A failed read is asked for again, but not on every animation frame.
+                if (performance.now() - (review.failedAt.get(number) ?? -Infinity) < 3000) return;
+                review.loading.add(number);
+                try {
+                    const body = await getJson(`/api/v1/records/${REVIEW_ID}/frames?from=${number * CHUNK_S}&to=${(number + 1) * CHUNK_S}`, false);
+                    review.chunks.set(number, { frames: new Map(body.frames.map((f) => [f.at, f])), blobs: body.blobs, columns: body.columns, used: performance.now() });
+                    if (review.chunks.size > MAX_CHUNKS) {
+                        const oldest = [...review.chunks].sort((x, y) => x[1].used - y[1].used)[0][0];
+                        review.chunks.delete(oldest);
+                    }
+                    // One still being recorded may come back short of the frame wanted.
+                    review.failedAt.set(number, performance.now());
+                } catch (error) {
+                    console.warn(error);
+                    review.failedAt.set(number, performance.now());
+                } finally {
+                    review.loading.delete(number);
+                }
+            }
+
+            // The last frame at or before a moment.
+            function frameIndexAt(ms) {
+                const s = ms / 1000, times = review.times;
+                let low = 0, high = times.length - 1;
+                while (low < high) {
+                    const mid = (low + high + 1) >> 1;
+                    if (times[mid] <= s) low = mid; else high = mid - 1;
+                }
+                return low;
+            }
+
+            function rowsOf(frame) {
+                const columns = frame.chunk.columns;
+                return new Map(frame.aircraft.map((row) => {
+                    const moving = {};
+                    columns.forEach((column, i) => { moving[column] = row[i]; });
+                    return [moving.callsign, moving];
+                }));
+            }
+
+            function applyFrame(index, frame) {
+                const blob = (id) => frame.chunk.blobs[id];
+                const recorded = blob(frame.ops);
+                if (!recorded) return;
+                const ops = { ...recorded, requests: [] };
+                review.rows = rowsOf(frame);
+                const flights = [...review.rows.values()].map(({ detail, route, ...moving }) => ({ ...blob(detail), ...moving }));
+
+                state.ops = ops;
+                state.owners = new Map(ops.ownerships.map((o) => [o.sector, o]));
+                state.external = new Map((ops.external ?? []).map((h) => [h.sector, h]));
+                state.controllers = new Map(ops.controllers.map((c) => [c.callsign, c]));
+                state.flights = flights;
+                state.flightsByCallsign = new Map(flights.map((f) => [f.callsign, f]));
+                state.vatsimControllers = blob(frame.controllers) ?? [];
+                review.frame = frame;
+                review.shown = index;
+                review.nextRows = null;
+
+                for (const step of [applySectorStates, renderAircraft]) {
+                    try { step(); } catch (error) { console.warn(step.name, error); }
+                }
+                if (routesWanted()) refreshRoutes(); else renderRoutes();
+                review.panelsDirty = true;
+            }
+
+            // The routes of the frame shown, as /map/routes gives them: the geometry is recorded apart
+            // from the times, which are in the flight's route_times, paired by name in order.
+            function reviewRoutes() {
+                const frame = review.frame;
+                if (!frame) return [];
+                const only = state.layers.routes ? null : state.selection?.id;
+                const rows = [];
+                for (const [callsign, moving] of review.rows) {
+                    if (only && callsign !== only) continue;
+                    const points = frame.chunk.blobs[moving.route];
+                    if (!Array.isArray(points)) continue;
+                    const flight = state.flightsByCallsign.get(callsign);
+                    const times = Array.isArray(flight?.route_times) ? flight.route_times : [];
+                    let from = 0;
+                    const timed = points.map((p) => {
+                        if (from >= times.length || times[from].n !== p.n) return p;
+                        const { ato, est, hold } = times[from++];
+                        return { ...p, ato, est, hold };
+                    });
+                    rows.push({ callsign, route_points: timed, route_next_index: flight?.route_next_index ?? 0 });
+                }
+                return rows;
+            }
+
+            // Between two frames each aircraft is moved along a straight line, so playback is smooth
+            // rather than a jump every 15 seconds.
+            function moveAircraft() {
+                const at = review.times[review.shown], nextAt = review.times[review.shown + 1];
+                if (nextAt === undefined || nextAt - at > GAP_S) return;
+                if (!review.nextRows) {
+                    const next = loadedFrame(nextAt);
+                    if (!next) return;
+                    review.nextRows = rowsOf(next);
+                }
+                const part = Math.min(Math.max((reviewMs / 1000 - at) / (nextAt - at), 0), 1);
+                for (const [callsign, entry] of aircraftMarkers) {
+                    const here = review.rows.get(callsign), there = review.nextRows.get(callsign);
+                    if (!here || !there || !onGlobe(here.lat, here.lon) || !onGlobe(there.lat, there.lon)) continue;
+                    const east = there.lon - here.lon - 360 * Math.round((there.lon - here.lon) / 360);
+                    // Further than any aircraft flies between frames: a reconnection, or another aircraft.
+                    if (Math.abs(there.lat - here.lat) > 1 || Math.abs(east) > 2) continue;
+                    entry.marker.setLngLat([here.lon + east * part, here.lat + (there.lat - here.lat) * part]);
+                }
+            }
+
+            function renderPlayer() {
+                const iso = new Date(reviewMs).toISOString();
+                document.getElementById('oz-time').textContent = iso.slice(11, 19) + 'z';
+                document.getElementById('oz-date').textContent = review.waiting ? 'Loading…' : iso.slice(0, 10);
+                document.getElementById('oz-play').textContent = review.playing ? 'Pause' : 'Play';
+                if (!review.scrubbing) document.getElementById('oz-scrub').value = Math.round(reviewMs / 1000);
+            }
+
+            function setPlaying(playing) {
+                const last = review.times.at(-1) * 1000;
+                if (playing && reviewMs >= last) seekTo(review.times[0] * 1000);
+                review.playing = playing;
+                if (!playing) writeHash();
+                renderPlayer();
+            }
+
+            function seekTo(ms) {
+                const times = review.times;
+                reviewMs = Math.min(Math.max(ms, times[0] * 1000), times.at(-1) * 1000);
+                review.shown = -1;
+                renderPlayer();
+            }
+
+            function reviewStep(now) {
+                requestAnimationFrame(reviewStep);
+                const elapsed = Math.min(now - review.lastStep, 250);
+                review.lastStep = now;
+                const times = review.times;
+                const speed = Number(document.getElementById('oz-speed').value);
+
+                if (review.playing && !review.waiting && !review.scrubbing) {
+                    reviewMs += elapsed * speed;
+                    const index = frameIndexAt(reviewMs);
+                    const next = times[index + 1];
+                    // Nothing was recorded until the next frame: go straight to it.
+                    if (next !== undefined && next - times[index] > GAP_S && reviewMs / 1000 > times[index] + 15) {
+                        reviewMs = next * 1000;
+                    }
+                    if (reviewMs >= times.at(-1) * 1000) { reviewMs = times.at(-1) * 1000; setPlaying(false); }
+                    renderPlayer();
+                }
+
+                const index = frameIndexAt(reviewMs);
+                const wasWaiting = review.waiting;
+                if (index !== review.shown && !review.held) {
+                    const frame = loadedFrame(times[index]);
+                    review.waiting = !frame;
+                    if (frame) applyFrame(index, frame); else loadChunk(chunkOf(times[index]));
+                }
+                if (review.waiting !== wasWaiting) renderPlayer();
+                // The next chunk before it is needed: the one holding the frame a few seconds' playback on.
+                const ahead = times[frameIndexAt(reviewMs + Math.max(speed * 5, 60) * 1000)];
+                if (!review.chunks.has(chunkOf(ahead))) loadChunk(chunkOf(ahead));
+                if (review.shown >= 0 && review.shown === index) moveAircraft();
+
+                // The lists are rewritten whole, so while playing only once a second, and never between a
+                // press and its release: the row pressed would be gone and the click lost.
+                if (review.panelsDirty && !review.held && now - review.lastPanels > (review.playing ? 1000 : 0)) {
+                    review.panelsDirty = false;
+                    review.lastPanels = now;
+                    for (const step of [renderStats, renderControllers, renderSectorsTab, renderFlightsTab, renderDetail]) {
+                        try { step(); } catch (error) { console.warn(step.name, error); }
+                    }
+                }
+            }
+
+            // An event still being recorded grows as it is watched.
+            async function extendReview() {
+                if (review.event.status !== 'recording') return;
+                try {
+                    const event = await getJson(`/api/v1/records/${REVIEW_ID}`, false);
+                    review.event = event;
+                    if (event.frames.length > review.times.length) {
+                        review.times = event.frames;
+                        renderSpan();
+                    }
+                } catch (error) {
+                    console.warn(error);
+                }
+            }
+
+            function renderSpan() {
+                const first = review.times[0], last = review.times.at(-1);
+                const scrub = document.getElementById('oz-scrub');
+                scrub.min = first;
+                scrub.max = last;
+                const percent = (iso) => Math.min(Math.max((new Date(iso).getTime() / 1000 - first) / Math.max(last - first, 1), 0), 1) * 100;
+                const from = percent(review.event.start_time), to = percent(review.event.end_time);
+                const bar = document.getElementById('oz-span');
+                bar.title = `The event, ${hhmm(review.event.start_time)} to ${hhmm(review.event.end_time)}`;
+                bar.style.background = `linear-gradient(to right, rgba(255,255,255,.12) ${from}%, var(--accent) ${from}%, var(--accent) ${to}%, rgba(255,255,255,.12) ${to}%)`;
+            }
+
+            async function startReview() {
+                const message = document.getElementById('oz-message');
+                const say = (html) => { message.innerHTML = html + '<br><a href="/records">All events</a>'; };
+                try {
+                    review.event = await getJson(`/api/v1/records/${REVIEW_ID}`, false);
+                } catch (error) {
+                    console.warn(error);
+                    say(/HTTP 404/.test(error.message) ? 'There is no such event.' : 'The recording could not be read. Try again in a minute.');
+                    return;
+                }
+                document.getElementById('oz-event').textContent = review.event.name;
+                document.getElementById('oz-event').title = review.event.name;
+                document.title = `OzServer | ${review.event.name}`;
+                review.times = review.event.frames;
+                if (!review.times.length) {
+                    say(review.event.status === 'upcoming' ? `This event has not started. It is recorded from ${isoTime(review.event.window_from).slice(0, 10)} ${hhmm(review.event.window_from)}.`
+                        : review.event.status === 'recording' ? 'Nothing has been recorded yet. Try again in a minute.'
+                        : 'OzServer has no recording of this event.');
+                    return;
+                }
+                message.hidden = true;
+                document.getElementById('oz-player').hidden = false;
+                renderSpan();
+
+                // Where a shared link says (?t=), or the start of the event.
+                const asked = Number(new URLSearchParams(window.location.search).get('t'));
+                seekTo(asked > 0 ? asked * 1000 : new Date(review.event.start_time).getTime());
+                const fromHash = readHash();
+                if (fromHash && fromHash.kind !== 'request') state.selection = fromHash;
+
+                document.getElementById('oz-play').addEventListener('click', () => setPlaying(!review.playing));
+                const scrub = document.getElementById('oz-scrub');
+                scrub.addEventListener('input', () => { review.scrubbing = true; seekTo(Number(scrub.value) * 1000); });
+                scrub.addEventListener('change', () => { review.scrubbing = false; writeHash(); });
+                document.addEventListener('keydown', (event) => {
+                    if (event.target.closest('input, select, button') || event.ctrlKey || event.metaKey || event.altKey) return;
+                    if (event.key === ' ') { event.preventDefault(); setPlaying(!review.playing); }
+                    // A minute either way. The map pans on these keys itself when it has the focus.
+                    else if (event.target === document.body && event.key === 'ArrowLeft') seekTo(reviewMs - 60000);
+                    else if (event.target === document.body && event.key === 'ArrowRight') seekTo(reviewMs + 60000);
+                });
+                document.addEventListener('pointerdown', (event) => {
+                    review.held = !!event.target.closest('.oz-panel, .mapboxgl-popup') && !event.target.closest('.oz-player');
+                }, true);
+                // Let go after the click that follows has been handled. A drag that ends outside the
+                // window, or is taken over as a scroll, ends in pointercancel or the next press.
+                for (const type of ['pointerup', 'pointercancel', 'blur']) {
+                    window.addEventListener(type, (event) => {
+                        // Captured, so the blur of whatever had the focus before the press arrives too.
+                        if (type === 'blur' && event.target !== window) return;
+                        setTimeout(() => { review.held = false; }, 0);
+                    }, true);
+                }
+
+                document.getElementById('oz-routes-btn').addEventListener('click', () => setAllRoutes(!state.layers.routes));
+                setAllRoutes(!!state.layers.routes);
+                setInterval(extendReview, 30000);
+                review.lastStep = performance.now();
+                requestAnimationFrame(reviewStep);
+
+                await styleReady;
+                styleLoaded = true;
+                loadShapes(shapes);
+                applyLayerVisibility();
+                renderAll();
+                if (routesWanted()) refreshRoutes();
+                if (state.selection) flyToSelection(); else fitToRegions({ duration: 0 });
+            }
+
             (async () => {
                 shapes = await shapesReady;
                 shapesForPanels(shapes);
+                if (REVIEW) { await startReview(); return; }
                 await Promise.all([refreshOps(), refreshAircraft(), refreshAtis(), refreshVatsimControllers()]);
                 const fromHash = readHash();
                 if (fromHash) select(fromHash, { fromHash: true, fly: false });

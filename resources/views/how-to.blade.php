@@ -172,6 +172,7 @@
                 <a href="/" class="oz-brand">@include('partials.mark')OzServer</a>
                 <nav class="oz-links" aria-label="Main">
                     <a href="/live-map">Live map</a>
+                    <a href="/records">Records</a>
                     <a href="/how-to" aria-current="page">How-To</a>
                 </nav>
                 <a href="/#install" class="oz-btn">Install</a>
@@ -515,6 +516,7 @@
                 </span>
                 <a href="/">Home</a>
                 <a href="/live-map">Live map</a>
+                <a href="/records">Records</a>
                 <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin">GitHub</a>
             </div>
         </footer>
