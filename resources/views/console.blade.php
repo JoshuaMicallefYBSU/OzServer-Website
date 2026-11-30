@@ -462,6 +462,7 @@
                 const x = row.context || {};
                 const action = String(x.action || '');
                 if (c === 'Outage') return 'outages';
+                if (action === 'fdr_update_superseded') return 'handoffs';
                 if (['fdr_update_rejected', 'fdr_cancel_refused', 'fdr_owner_cancel_refused'].includes(action)) return 'refused';
                 if (c === 'Error' || /refused|failed|not_found|error/i.test(action)) return 'errors';
                 if (/^fdr_standing_in/.test(action)) return 'reporting';
