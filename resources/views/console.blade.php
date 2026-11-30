@@ -424,29 +424,62 @@
             // What a log line is about. Each plugin line has a category; the API's own lines
             // (plugin_version "server") are ServerSector / ServerFDR. context.action refines it.
             // ---------------------------------------------------------------------------------
+            // Errors are faults. A refused FDR update is not one - it is usually a handoff seen in two
+            // orders - and nor is a connection error held back while the API restarts (an outage).
             const GROUPS = [
                 { id: 'errors', label: 'Errors', colour: '#f87171', icon: '⚠', on: true },
-                { id: 'sectors', label: 'Sector transfers', colour: '#7FA2FF', icon: '▦', on: true },
-                { id: 'tags', label: 'Tags & handoffs', colour: '#facc15', icon: '✈', on: true },
+                { id: 'sectors', label: 'Sector ownership', colour: '#7FA2FF', icon: '▦', on: true },
+                { id: 'automation', label: 'Sector automation', colour: '#93c5fd', icon: '⚙', on: true },
+                { id: 'handoffs', label: 'Handoffs', colour: '#facc15', icon: '⇄', on: true },
+                { id: 'refused', label: 'Refused FDR updates', colour: '#fb923c', icon: '⊘', on: true },
+                { id: 'loss', label: 'Tag loss & reconnect', colour: '#f472b6', icon: '⚡', on: true },
+                { id: 'labels', label: 'Labels', colour: '#fde68a', icon: '✎', on: true },
+                { id: 'flights', label: 'Flight lifecycle', colour: '#34d399', icon: '✈', on: true },
+                { id: 'crossings', label: 'Sector crossings', colour: '#a78bfa', icon: '⤳', on: false },
+                { id: 'reporting', label: 'Reporting', colour: '#94a3b8', icon: '⌖', on: false },
                 { id: 'coupling', label: 'Coupling', colour: '#a3a3a3', icon: '⌁', on: false },
+                { id: 'arrivals', label: 'Arrivals', colour: '#2dd4bf', icon: '↘', on: true },
                 { id: 'connections', label: 'Connections', colour: '#4ade80', icon: '⏻', on: true },
+                { id: 'outages', label: 'API outages', colour: '#fca5a5', icon: '⌛', on: true },
                 { id: 'messages', label: 'Messages', colour: '#c4b5fd', icon: '✉', on: true },
+                { id: 'performance', label: 'Performance', colour: '#78716c', icon: '◔', on: false },
                 { id: 'system', label: 'System', colour: '#64748b', icon: '·', on: false },
             ];
             const GROUP = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 
-            function classify(row) {
-                const c = row.category || '';
-                const action = String(row.context?.action || '');
-                if (c === 'Error' || /rejected|refused|failed|not_found|error/i.test(action)) return 'errors';
-                if (c === 'TagLoss' || c === 'Tag' || c === 'FDR' || c === 'ServerFDR' || c === 'FdrResume') return 'tags';
-                if (c === 'Couple') return 'coupling';
-                if (['ServerSector', 'Ownership', 'Request', 'Requests', 'Primary', 'Mmi'].includes(c)) return 'sectors';
-                if (['Resume', 'OzServer', 'Outage'].includes(c)) return 'connections';
-                if (c === 'Message') return 'messages';
-                return 'system';
+            // The API's record of one flight: who holds it, its state, or only the sector it is in.
+            function classifyTransition(x) {
+                const before = x.previous, after = x.next;
+                if (!before) return 'flights';
+                if (before.controlling_callsign !== after.controlling_callsign) return 'handoffs';
+                if (before.state !== after.state)
+                    return /HANDOVER/.test(`${before.state} ${after.state}`) ? 'handoffs' : 'flights';
+                return 'crossings';
             }
 
+            function classify(row) {
+                const c = row.category || '';
+                const x = row.context || {};
+                const action = String(x.action || '');
+                if (c === 'Outage') return 'outages';
+                if (['fdr_update_rejected', 'fdr_cancel_refused', 'fdr_owner_cancel_refused'].includes(action)) return 'refused';
+                if (c === 'Error' || /refused|failed|not_found|error/i.test(action)) return 'errors';
+                if (/^fdr_standing_in/.test(action)) return 'reporting';
+                if (/label_state_applied$|^pending_c_prompt/.test(action)) return 'labels';
+                if (c === 'TagLoss') return 'loss';
+                if (c === 'Tag') return /restor|after reconnect/i.test(row.message || '') ? 'loss' : 'handoffs';
+                if (c === 'ServerFDR') return x.next ? classifyTransition(x) : 'flights';
+                if (action === 'fdr_push_now') return 'handoffs';
+                if (['FDR', 'FdrResume', 'Inbound'].includes(c)) return 'flights';
+                if (c === 'Couple') return 'coupling';
+                if (['ServerSector', 'Ownership', 'Request', 'Requests'].includes(c)) return 'sectors';
+                if (['Primary', 'Mmi', 'Vatpac', 'External'].includes(c)) return 'automation';
+                if (c === 'Arrivals' || c === 'ServerArrivals') return 'arrivals';
+                if (['Resume', 'OzServer', 'Network'].includes(c)) return 'connections';
+                if (c === 'Message') return 'messages';
+                if (c === 'Perf') return 'performance';
+                return 'system';
+            }
             // The facts worth seeing at a glance, from a line's context.
             function facts(row) {
                 const x = row.context || {};
@@ -876,11 +909,13 @@
                 const v = state.visits;
                 if (!v) return '';
                 const pages = Object.keys(v[group]);
-                const sum = counts => pages.reduce((n, page) => n + (counts?.[page] || 0), 0);
+                // No visits at all arrive as an empty list, not an object, and a list has a `map` of its own.
+                const at = (counts, page) => Number.isInteger(counts?.[page]) ? counts[page] : 0;
+                const sum = counts => pages.reduce((n, page) => n + at(counts, page), 0);
                 const spans = [['hour', 'Hour'], ['day', '24 h'], ['week', '7 days'], ['month', '30 days']];
                 const cell = n => `<td style="text-align:right;font-family:var(--mono);padding:3px 0 3px 10px">${n || 0}</td>`;
                 const rows = Object.entries(v[group]).map(([page, label]) =>
-                    `<tr><td style="padding:3px 0">${esc(label)}</td>${spans.map(([k]) => cell(v.totals[k]?.[page])).join('')}</tr>`).join('');
+                    `<tr><td style="padding:3px 0">${esc(label)}</td>${spans.map(([k]) => cell(at(v.totals[k], page))).join('')}</tr>`).join('');
                 const totals = spans.map(([k]) => cell(sum(v.totals[k]))).join('');
                 const perDay = v.days.map(d => ({ date: d.date, n: sum(d.counts) }));
                 const peak = Math.max(1, ...perDay.map(d => d.n));

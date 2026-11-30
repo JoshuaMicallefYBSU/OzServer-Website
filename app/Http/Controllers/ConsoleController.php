@@ -16,7 +16,7 @@ use Illuminate\View\View;
 // OzServer API's /admin/messages routes with the API's CONSOLE_TOKEN, which only this server holds:
 // putting text into every controller's vatSys has to be gated by something the browser cannot read.
 // The log feed is read here too (GET /api/v1/client-logs), so the same password stands in front of
-// it and the API's CLIENT_LOGS_TOKEN, when it has one, stays on this server.
+// it and the token it is read with stays on this server.
 class ConsoleController extends Controller
 {
     // Every developer message is signed this way.
@@ -111,8 +111,8 @@ class ConsoleController extends Controller
         return $this->forward(fn (PendingRequest $api) => $api->post("/api/v1/admin/messages/{$id}/withdraw"));
     }
 
-    // The forwarded plugin logs, for the feed. Needs the console unlocked, but not the messages
-    // token: the feed works without developer messages configured.
+    // The forwarded plugin logs, for the feed. Read with the logs token, or the messages token where
+    // there is none: the API takes either.
     public function logs(Request $request): JsonResponse
     {
         abort_unless($request->session()->get('console_unlocked') === true, 401, 'The console is locked.');
@@ -129,7 +129,7 @@ class ConsoleController extends Controller
             'since' => $data['since'],
             'limit' => (int) $data['limit'],
             'server' => $data['server'] ?? null,
-        ], 'filled')), (string) config('services.ozserver_api.client_logs_token'));
+        ], 'filled')), (string) (config('services.ozserver_api.client_logs_token') ?: config('services.ozserver_api.console_token')));
     }
 
     // How often the public pages are looked at (App\Support\PageVisits).

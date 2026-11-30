@@ -55,7 +55,7 @@ Beyond Laravel's own settings, `.env` takes:
 | `MAPBOX_ACCESS_TOKEN` | The live map's base map (a public Mapbox token) |
 | `OZSERVER_CONSOLE_PASSWORD` | Gates `/console`. Unset, there is no console |
 | `OZSERVER_CONSOLE_TOKEN` | The API's `CONSOLE_TOKEN`, for sending developer messages from the console |
-| `OZSERVER_CLIENT_LOGS_TOKEN` | The API's `CLIENT_LOGS_TOKEN`, for the console's log feed. Unset while the API has none |
+| `OZSERVER_CLIENT_LOGS_TOKEN` | The API's `CLIENT_LOGS_TOKEN`, for the console's log feed. Unset, `OZSERVER_CONSOLE_TOKEN` is used |
 
 ## Local development
 

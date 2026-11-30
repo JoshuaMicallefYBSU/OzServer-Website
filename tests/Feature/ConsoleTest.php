@@ -124,7 +124,7 @@ class ConsoleTest extends TestCase
 
     public function test_the_log_feed_forwards_to_the_api_without_a_token_when_none_is_set(): void
     {
-        // Messages are not configured here: the feed does not depend on them.
+        // Neither token: the feed does not depend on messages being configured.
         config(['services.ozserver_api.console_token' => null]);
         Http::fake(['api.example.test/*' => Http::response([['message' => 'Claimed BLA', 'context' => (object) []]])]);
 
@@ -154,6 +154,17 @@ class ConsoleTest extends TestCase
         // Every server: no server is passed on. And never the messages token.
         Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer logs-token-0123456789')
             && ! str_contains($request->url(), 'server='));
+    }
+
+    public function test_the_log_feed_falls_back_to_the_console_token(): void
+    {
+        Http::fake(['api.example.test/*' => Http::response([])]);
+
+        $this->withSession(['console_unlocked' => true])
+            ->getJson('/console/api/logs?since=2+minutes&limit=1000')
+            ->assertOk();
+
+        Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer console-token-0123456789abcdef'));
     }
 
     public function test_the_log_feed_validates_before_forwarding(): void

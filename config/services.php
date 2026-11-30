@@ -53,7 +53,7 @@ return [
         // it never reaches the browser. Unset hides the console's Messages tab.
         'console_token' => env('OZSERVER_CONSOLE_TOKEN'),
         // The API's CLIENT_LOGS_TOKEN, sent as a bearer token when the console reads the forwarded
-        // plugin logs. Server-side only. Unset sends none, which is right while the API has none.
+        // plugin logs. Server-side only. Unset sends console_token, which the API takes as well.
         'client_logs_token' => env('OZSERVER_CLIENT_LOGS_TOKEN'),
     ],
 
