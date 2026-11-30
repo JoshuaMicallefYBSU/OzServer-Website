@@ -124,7 +124,7 @@
             function row(event) {
                 const watchable = event.frame_count > 0;
                 const item = el(watchable ? 'a' : 'div', 'ev');
-                if (watchable) item.href = `/event-review/${event.id}`;
+                if (watchable) item.href = `/event-review/${event.slug ?? event.id}`;
                 if (event.banner) {
                     const img = el('img');
                     img.loading = 'lazy';

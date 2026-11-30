@@ -17,8 +17,9 @@ Route::view('/how-to', 'how-to')->middleware('visit:how-to');
 // The VATPAC events OzServer recorded, and the live map playing one of them back. The recordings
 // are read from the OzServer API by the pages themselves.
 Route::view('/records', 'records')->middleware('visit:records');
-Route::get('/event-review/{id}', fn (string $id) => view('map', ['review' => (int) $id]))
-    ->where('id', '[0-9]{1,9}')->middleware('visit:event-review');
+// An event is named by its date and name (30nov26-spilled-milk-run-monday), or by its VATSIM id.
+Route::get('/event-review/{event}', fn (string $event) => view('map', ['review' => $event]))
+    ->where('event', '[a-z0-9-]{1,160}')->middleware('visit:event-review');
 
 // The map used to live at /ops, then /map; old links and bookmarks still land on it, query string
 // included.

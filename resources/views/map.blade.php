@@ -1,4 +1,4 @@
-{{-- The live map, and - with $review, a VATSIM event id - the same map playing back that event's
+{{-- The live map, and - with $review, an event's slug or VATSIM id - the same map playing back that event's
      recording (/event-review). --}}
 <!DOCTYPE html>
 <html lang="en">
@@ -344,8 +344,8 @@
                 <div class="oz-clock"><span id="oz-time"></span><small id="oz-date"></small></div>
                 <div class="oz-track"><input type="range" id="oz-scrub" step="1" aria-label="Time"><i id="oz-span"></i></div>
                 <select id="oz-speed" aria-label="Playback speed">
-                    @foreach ([1, 5, 10, 30, 60, 120] as $speed)
-                        <option value="{{ $speed }}" @selected($speed === 10)>{{ $speed }}x</option>
+                    @foreach ([1, 5, 10, 30, 60, 120, 240, 360] as $speed)
+                        <option value="{{ $speed }}" @selected($speed === 120)>{{ $speed }}x</option>
                     @endforeach
                 </select>
             </div>
@@ -386,6 +386,8 @@
             // The event being played back, or null on the live map - see "event review" below.
             const REVIEW_ID = @json($review ?? null);
             const REVIEW = REVIEW_ID !== null;
+            // The address names the event by its date and name (30nov26-milk-run-monday); its VATSIM
+            // id works there too, and is replaced by that name once the event is read.
             let reviewMs = 0; // the moment being shown, epoch ms
             // The time this page is about: now, or the moment being played back.
             const nowMs = () => REVIEW ? reviewMs : Date.now();
@@ -888,7 +890,7 @@
                 const sel = state.selection;
                 const hash = sel ? `#${sel.kind}=${encodeURIComponent(sel.id)}` : '';
                 history.replaceState(null, '', REVIEW
-                    ? `/event-review/${REVIEW_ID}?t=${Math.round(reviewMs / 1000)}${hash}`
+                    ? `/event-review/${review.event?.slug ?? REVIEW_ID}?t=${Math.round(reviewMs / 1000)}${hash}`
                     : `/live-map?server=${encodeURIComponent(currentServer)}${hash}`);
             }
             function readHash() {
@@ -2415,9 +2417,11 @@
                     if (frame) applyFrame(index, frame); else loadChunk(chunkOf(times[index]));
                 }
                 if (review.waiting !== wasWaiting) renderPlayer();
-                // The next chunk before it is needed: the one holding the frame a few seconds' playback on.
-                const ahead = times[frameIndexAt(reviewMs + Math.max(speed * 5, 60) * 1000)];
-                if (!review.chunks.has(chunkOf(ahead))) loadChunk(chunkOf(ahead));
+                // Every chunk the next few seconds' playback will reach, before it does.
+                const ahead = chunkOf(times[frameIndexAt(reviewMs + Math.max(speed * 5, 60) * 1000)]);
+                for (let number = chunkOf(times[index]); number <= ahead; number++) {
+                    if (!review.chunks.has(number)) loadChunk(number);
+                }
                 if (review.shown >= 0 && review.shown === index) moveAircraft();
 
                 // The lists are rewritten whole, so while playing only once a second, and never between a
