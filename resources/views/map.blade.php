@@ -327,6 +327,7 @@
                 <span><i class="oz-swatch" style="--c:#E6BE7C"></i>Held without the plugin</span>
                 <span><i class="l-tri" style="--c:#16a34a"></i>Owned tag</span>
                 <span><i class="l-tri" style="--c:#94a3b8"></i>No owner</span>
+                <span><svg width="13" height="13" viewBox="-9 -9 18 18"><path d="M0-4C0-4 12-12 4 0C4 0 12 12 0 4C0 4-12 12-4 0C-4 0-12-12 0-4Z" fill="none" stroke="#94a3b8" stroke-width="2"/></svg>ADS-C</span>
                 <span><i class="l-box"></i>Not coupled</span>
                 <span class="oz-live-only"><i class="l-atis"></i>ATIS on air</span>
                 <span class="oz-live-only"><i class="l-atis saved"></i>ATIS saved, station offline</span>
@@ -997,7 +998,15 @@
             // An aircraft symbol for an FDR coupled to its radar track; a box for one that is not - a
             // flight plan track, placed where the plan says it should be (vatSys draws them the same way).
             // Records from before the plugin reported coupling carry no flag and keep the arrow.
-            function aircraftSvg(colour, coupled = true) {
+            //
+            // vatSys's own ADS symbol (the propeller, from the profile's Tracks.xml) for one with no radar
+            // return: seen on ADS alone, and shown as ADS-C. Not turned to its heading, as vatSys does not turn it.
+            const ADS_PATH = 'M0-4C0-4 12-12 4 0C4 0 12 12 0 4C0 4-12 12-4 0C-4 0-12-12 0-4Z';
+            const onAds = flight => flight.coupled !== false && flight.surveillance === 'ads' && !flight.datafeed_position_at;
+            function aircraftSvg(colour, coupled = true, ads = false) {
+                if (ads) {
+                    return `<svg width="18" height="18" viewBox="-9 -9 18 18"><path d="${ADS_PATH}" fill="none" stroke="#060A13" stroke-width="3"/><path d="${ADS_PATH}" fill="none" stroke="${colour}" stroke-width="1.8"/></svg>`;
+                }
                 if (!coupled) {
                     return `<svg width="14" height="14" viewBox="0 0 14 14"><rect x="2" y="2" width="10" height="10" fill="none" stroke="${colour}" stroke-width="2"/></svg>`;
                 }
@@ -1164,16 +1173,17 @@
                         }
                         const colour = ownerOf(flight) ? TRACKED_COLOUR : UNTRACKED_COLOUR;
                         const coupled = flight.coupled !== false;
-                        const look = `${colour}|${coupled}`;
+                        const ads = onAds(flight);
+                        const look = `${colour}|${coupled}|${ads}`;
                         if (entry.colour !== look) {
-                            entry.el.innerHTML = aircraftSvg(colour, coupled) + `<span class="oz-ac-label"></span>`;
+                            entry.el.innerHTML = aircraftSvg(colour, coupled, ads) + `<span class="oz-ac-label"></span>`;
                             entry.colour = look;
                         }
                         const label = entry.el.querySelector('.oz-ac-label');
                         label.textContent = `${flight.callsign} ${flight.altitude != null ? Math.round(flight.altitude / 100).toString().padStart(3, '0') : ''}`;
                         label.style.setProperty('--c', colour);
-                        // A box has no heading to show.
-                        entry.el.querySelector('svg').style.transform = coupled ? `rotate(${flight.heading ?? 0}deg)` : '';
+                        // A box has no heading to show, nor has the ADS symbol.
+                        entry.el.querySelector('svg').style.transform = coupled && !ads ? `rotate(${flight.heading ?? 0}deg)` : '';
 
                         entry.el.title = `${flight.callsign}${ownerOf(flight) ? ' - ' + ownerOf(flight) : ' - no owner'}`;
                         entry.el.classList.toggle('handover', isHandover(flight.state));
@@ -1599,6 +1609,7 @@
                     ['Label', [f.c_prompt ? 'C' : null, f.otd_left ? `Left ${f.otd_left} NM` : null, f.otd_right ? `Right ${f.otd_right} NM` : null].filter(Boolean).join(' · ')],
                     ['Rules', f.flight_rules],
                     ['State', f.state ? f.state.replace('STATE_', '').toLowerCase() : null],
+                    ['Surveillance', f.coupled === false || f.datafeed_position_at ? null : f.surveillance === 'ads' ? 'ADS-C' : f.surveillance === 'radar' ? 'Radar' : null],
                     ['Plugin update', f.last_seen_at && !REVIEW ? `${ago(f.last_seen_at)} ago` : null],
                     // Set by the API when no plugin has updated this record for 15 s: the position
                     // (and level, speed, heading) is then VATSIM's datafeed's, pulled every 15 s.
