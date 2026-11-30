@@ -18,8 +18,15 @@ Route::view('/how-to', 'how-to')->middleware('visit:how-to');
 // are read from the OzServer API by the pages themselves.
 Route::view('/records', 'records')->middleware('visit:records');
 // An event is named by its date and name (30nov26-spilled-milk-run-monday), or by its VATSIM id.
-Route::get('/event-review/{event}', fn (string $event) => view('map', ['review' => $event]))
+// Every event counts as the one page: a browser's first in an hour is its visit, whichever it opens.
+Route::get('/records/{event}', fn (string $event) => view('map', ['review' => $event]))
     ->where('event', '[a-z0-9-]{1,160}')->middleware('visit:event-review');
+
+// Events were first at /event-review; links made then still land on them, query string included.
+Route::get('/event-review/{event}', fn (string $event) => redirect()->to(
+    '/records/'.$event.(request()->getQueryString() ? '?'.request()->getQueryString() : ''), 301))
+    ->where('event', '[a-z0-9-]{1,160}');
+Route::redirect('/event-review', '/records', 301);
 
 // The map used to live at /ops, then /map; old links and bookmarks still land on it, query string
 // included.

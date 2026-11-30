@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 // use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Support\PageVisits;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -90,7 +91,7 @@ class ExampleTest extends TestCase
     {
         Http::fake(['*/api/v1/map/sector-shapes' => Http::response([])]);
 
-        $pages = ['/', '/how-to', '/live-map', '/records', '/event-review/21853', '/event-review/30nov26-spilled-milk-run-monday'];
+        $pages = ['/', '/how-to', '/live-map', '/records', '/records/21853', '/records/30nov26-spilled-milk-run-monday'];
 
         foreach ($pages as $page) {
             $this->get($page)->assertOk()->assertSee('href="/favicon.svg?v=', false);
@@ -102,6 +103,29 @@ class ExampleTest extends TestCase
         foreach ($pages as $page) {
             $this->get($page)->assertOk()->assertSee('href="/public/favicon.svg?v=', false);
         }
+    }
+
+    public function test_old_event_review_links_land_on_the_records_page(): void
+    {
+        $this->get('/event-review/30nov26-milk-run?t=5')->assertStatus(301)->assertRedirect('/records/30nov26-milk-run?t=5');
+        $this->get('/event-review')->assertStatus(301)->assertRedirect('/records');
+    }
+
+    public function test_opening_any_event_counts_once_an_hour_for_all_of_them(): void
+    {
+        $browser = ['User-Agent' => 'Mozilla/5.0'];
+        $cookie = 'oz_visit_event_review';
+
+        $first = $this->withHeaders($browser)->get('/records/30nov26-milk-run')->assertOk()->assertCookie($cookie);
+        $this->assertSame('/', $first->getCookie($cookie)->getPath());
+        $this->assertEqualsWithDelta(3600, $first->getCookie($cookie)->getExpiresTime() - time(), 5);
+
+        $this->withHeaders($browser)->withCookie($cookie, $first->getCookie($cookie)->getValue())
+            ->get('/records/05dec26-another-event')->assertOk()->assertCookieMissing($cookie);
+
+        $this->assertSame(['event-review' => 1], PageVisits::summary()['totals']['hour']);
+        // The list of events is a page of its own.
+        $this->get('/records')->assertOk()->assertCookie('oz_visit_records');
     }
 
     public function test_the_how_to_guide_shows_the_screenshots_it_has(): void

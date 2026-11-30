@@ -1,5 +1,5 @@
 {{-- The live map, and - with $review, an event's slug or VATSIM id - the same map playing back that event's
-     recording (/event-review). --}}
+     recording (/records/{event}). --}}
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -243,7 +243,7 @@
             .oz-embed .oz-sidebar, .oz-embed .oz-detail, .oz-embed #oz-server-select, .oz-embed #oz-routes-btn { display: none !important; }
             .oz-embed .oz-topbar { top: 8px; left: 8px; right: 8px; height: 38px; }
 
-            /* ---------- event review (/event-review): the player in place of the live controls ---------- */
+            /* ---------- event review (/records/{event}): the player in place of the live controls ---------- */
             /* A review is of sectors and flights: requests, activity and ATIS are the live map's. */
             .oz-review #oz-server-select, .oz-review #oz-live, .oz-review .oz-live-only { display: none !important; }
             .oz-review .oz-detail { max-height: calc(100% - 156px); }
@@ -890,7 +890,7 @@
                 const sel = state.selection;
                 const hash = sel ? `#${sel.kind}=${encodeURIComponent(sel.id)}` : '';
                 history.replaceState(null, '', REVIEW
-                    ? `/event-review/${review.event?.slug ?? REVIEW_ID}?t=${Math.round(reviewMs / 1000)}${hash}`
+                    ? `/records/${review.event?.slug ?? REVIEW_ID}?t=${Math.round(reviewMs / 1000)}${hash}`
                     : `/live-map?server=${encodeURIComponent(currentServer)}${hash}`);
             }
             function readHash() {
@@ -2226,7 +2226,7 @@
 
             // ---------------- event review ----------------
             //
-            // On /event-review this page plays a recording back instead of following the network: the
+            // On /records/{event} this page plays a recording back instead of following the network: the
             // API's frames (GET /records/:id/frames, one every 15 s or so) are put into `state` exactly
             // as the live endpoints' answers are, and everything above draws them unchanged. Read in
             // chunks of CHUNK_S as playback reaches them.

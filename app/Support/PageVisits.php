@@ -19,7 +19,10 @@ use Illuminate\Support\Facades\Schema;
  */
 class PageVisits
 {
-    public const PAGES = ['home' => 'Homepage', 'how-to' => 'How-To', 'map' => 'Live map', 'records' => 'Records', 'event-review' => 'Event review'];
+    public const PAGES = ['home' => 'Homepage', 'how-to' => 'How-To', 'map' => 'Live map'];
+
+    /** The records pages, in a section of their own. Every event is the one page, whatever its name. */
+    public const RECORDS = ['records' => 'All events', 'event-review' => 'Any event'];
 
     private const TABLE = 'page_visits';
 
@@ -40,7 +43,7 @@ class PageVisits
     /**
      * Visits per page over the last day, week and month, and per day (UTC) for the last 14 days.
      *
-     * @return array{pages: array<string, string>, totals: array<string, array<string, int>>, days: list<array{date: string, counts: array<string, int>}>}
+     * @return array{pages: array<string, string>, records: array<string, string>, totals: array<string, array<string, int>>, days: list<array{date: string, counts: array<string, int>}>}
      */
     public static function summary(): array
     {
@@ -67,7 +70,7 @@ class PageVisits
             $days[] = ['date' => $day->toDateString(), 'counts' => $byDay[$day->toDateString()] ?? []];
         }
 
-        return ['pages' => self::PAGES, 'totals' => $totals, 'days' => $days];
+        return ['pages' => self::PAGES, 'records' => self::RECORDS, 'totals' => $totals, 'days' => $days];
     }
 
     private static function ensureTable(): void
