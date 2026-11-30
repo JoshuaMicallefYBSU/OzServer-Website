@@ -42,7 +42,7 @@ Artisan::command('landing:coast {region}', function (string $region) {
             }
             $xy = array_map(fn ($p) => [ChartViews::projectX($view, $p['lon']), ChartViews::projectY($view, $p['lat'])], $points);
             $closed = count($xy) > 3 && abs($xy[0][0] - end($xy)[0]) < 0.05 && abs($xy[0][1] - end($xy)[1]) < 0.05;
-            $xy = simplifyLine($xy, 0.35);
+            $xy = ChartViews::simplifyLine($xy, 0.35);
             if (count($xy) < ($closed ? 4 : 2)) {
                 continue;
             }
@@ -58,35 +58,3 @@ Artisan::command('landing:coast {region}', function (string $region) {
 
     return 0;
 })->purpose('Build a homepage chart view\'s coastline from its datasets\' coast maps');
-
-// Douglas-Peucker: drops the points that sit within `tolerance` of the line through their
-// neighbours.
-function simplifyLine(array $points, float $tolerance): array
-{
-    if (count($points) < 3) {
-        return $points;
-    }
-    [$ax, $ay] = $points[0];
-    [$bx, $by] = end($points);
-    $dx = $bx - $ax;
-    $dy = $by - $ay;
-    $length = sqrt($dx * $dx + $dy * $dy);
-    $furthest = 0.0;
-    $index = 0;
-    for ($i = 1, $n = count($points) - 1; $i < $n; $i++) {
-        [$px, $py] = $points[$i];
-        $distance = $length > 0 ? abs($dy * $px - $dx * $py + $bx * $ay - $by * $ax) / $length : hypot($px - $ax, $py - $ay);
-        if ($distance > $furthest) {
-            $furthest = $distance;
-            $index = $i;
-        }
-    }
-    if ($furthest <= $tolerance) {
-        return [$points[0], end($points)];
-    }
-
-    return array_merge(
-        array_slice(simplifyLine(array_slice($points, 0, $index + 1), $tolerance), 0, -1),
-        simplifyLine(array_slice($points, $index), $tolerance)
-    );
-}

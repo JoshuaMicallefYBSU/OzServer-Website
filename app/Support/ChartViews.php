@@ -117,4 +117,38 @@ class ChartViews
 
         return $lat >= $south - $margin && $lat <= $north + $margin && $lon >= $west - $margin && $lon <= $east + $margin;
     }
+
+    /**
+     * Douglas-Peucker: drops the points that sit within `tolerance` of the line through their
+     * neighbours.
+     */
+    public static function simplifyLine(array $points, float $tolerance): array
+    {
+        if (count($points) < 3) {
+            return $points;
+        }
+        [$ax, $ay] = $points[0];
+        [$bx, $by] = end($points);
+        $dx = $bx - $ax;
+        $dy = $by - $ay;
+        $length = sqrt($dx * $dx + $dy * $dy);
+        $furthest = 0.0;
+        $index = 0;
+        for ($i = 1, $n = count($points) - 1; $i < $n; $i++) {
+            [$px, $py] = $points[$i];
+            $distance = $length > 0 ? abs($dy * $px - $dx * $py + $bx * $ay - $by * $ax) / $length : hypot($px - $ax, $py - $ay);
+            if ($distance > $furthest) {
+                $furthest = $distance;
+                $index = $i;
+            }
+        }
+        if ($furthest <= $tolerance) {
+            return [$points[0], end($points)];
+        }
+
+        return array_merge(
+            array_slice(self::simplifyLine(array_slice($points, 0, $index + 1), $tolerance), 0, -1),
+            self::simplifyLine(array_slice($points, $index), $tolerance)
+        );
+    }
 }
