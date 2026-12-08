@@ -56,6 +56,7 @@ Beyond Laravel's own settings, `.env` takes:
 | `OZSYSTEMS_URL`, `OZSYSTEMS_CLIENT_ID`, `OZSYSTEMS_CLIENT_SECRET`, `OZSYSTEMS_REDIRECT_URI` | Signing in through OzSystems, as on OzBays (ID and secret from Sites in OzSystems; callback `/auth/ozsystems/callback`). Only the Lead Developer and Developer roles may open `/console` |
 | `OZSERVER_CONSOLE_TOKEN` | The API's `CONSOLE_TOKEN`, for sending developer messages from the console |
 | `OZSERVER_CLIENT_LOGS_TOKEN` | The API's `CLIENT_LOGS_TOKEN`, for the console's log feed. Unset, `OZSERVER_CONSOLE_TOKEN` is used |
+| `OZSERVER_SESSIONS_TOKEN` | The API's `SESSIONS_TOKEN`, for /my-stats to read the signed-in controller's connections. Unset, `OZSERVER_CONSOLE_TOKEN` is used |
 
 ## Local development
 

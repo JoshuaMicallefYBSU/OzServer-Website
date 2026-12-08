@@ -301,6 +301,9 @@
                             <a href="/records">Records</a>
                             <a href="/how-to">How-To</a>
                             <a href="#windows">In vatSys</a>
+                            @auth
+                                <a href="/my-stats">My stats</a>
+                            @endauth
                         </div>
                         <a class="btn btn-light btn-small" href="#install">Install</a>
                     </nav>

@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ConsoleController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\RecordsController;
+use App\Http\Controllers\StatsController;
 use Illuminate\Support\Facades\Route;
 
 // Each public page counts its visits (App\Http\Middleware\RecordPageVisit), shown in the /console.
@@ -24,6 +25,10 @@ Route::get('/records', [RecordsController::class, 'index'])->middleware('visit:r
 // Every event counts as the one page: a browser's first in an hour is its visit, whichever it opens.
 Route::get('/records/{event}', [RecordsController::class, 'show'])
     ->where('event', '[a-z0-9-]{1,160}')->middleware('visit:event-review');
+
+// The signed-in controller's own connections and hours, as the OzServer API recorded them. Nobody
+// else's: the API is asked for their CID only (StatsController).
+Route::get('/my-stats', [StatsController::class, 'index'])->middleware(['auth', 'throttle:30,1,my-stats'])->name('my-stats');
 
 // Events were first at /event-review; links made then still land on them, query string included.
 Route::get('/event-review/{event}', fn (string $event) => redirect()->to(
