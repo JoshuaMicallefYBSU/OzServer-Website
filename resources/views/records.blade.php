@@ -78,7 +78,7 @@
                 <nav class="oz-links" aria-label="Site">
                     <a href="/live-map">Live map</a>
                     <a href="/records" aria-current="page">Records</a>
-                    <a href="/how-to">How-To</a>
+                    <a href="/how-to">How-to Guide</a>
                     @if ($signedIn)
                         <a href="/my-stats">My stats</a>
                         <a href="/auth/logout">Log out</a>

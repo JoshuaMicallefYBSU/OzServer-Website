@@ -299,10 +299,13 @@
                         <div class="nav-links">
                             <a href="/live-map">Live map</a>
                             <a href="/records">Records</a>
-                            <a href="/how-to">How-To</a>
+                            <a href="/how-to">How-to Guide</a>
                             <a href="#windows">In vatSys</a>
                             @auth
                                 <a href="/my-stats">My stats</a>
+                                <a href="/auth/logout">Log out</a>
+                            @else
+                                <a href="/auth/sso/login">Log in</a>
                             @endauth
                         </div>
                         <a class="btn btn-light btn-small" href="#install">Install</a>
@@ -424,7 +427,7 @@
                     </dl>
                     <div class="cta">
                         <a class="btn btn-light" href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin/releases/latest">Download the zip</a>
-                        <a class="btn btn-ghost" href="/how-to">Read the How-To</a>
+                        <a class="btn btn-ghost" href="/how-to">Read the How-to Guide</a>
                     </div>
                 </div>
             </div>
@@ -438,7 +441,7 @@
                 </span>
                 <a href="/live-map">Live map</a>
                 <a href="/records">Records</a>
-                <a href="/how-to">How-To</a>
+                <a href="/how-to">How-to Guide</a>
                 <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Website">GitHub</a>
                 <span class="note">For flight simulation only.</span>
             </div>

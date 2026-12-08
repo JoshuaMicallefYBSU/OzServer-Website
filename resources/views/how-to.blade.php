@@ -174,7 +174,13 @@
                 <nav class="oz-links" aria-label="Main">
                     <a href="/live-map">Live map</a>
                     <a href="/records">Records</a>
-                    <a href="/how-to" aria-current="page">How-To</a>
+                    <a href="/how-to" aria-current="page">How-to Guide</a>
+                    @auth
+                        <a href="/my-stats">My stats</a>
+                        <a href="/auth/logout">Log out</a>
+                    @else
+                        <a href="/auth/sso/login">Log in</a>
+                    @endauth
                 </nav>
                 <a href="/#install" class="oz-btn">Install</a>
             </div>

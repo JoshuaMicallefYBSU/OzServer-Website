@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class PageVisits
 {
-    public const PAGES = ['home' => 'Homepage', 'how-to' => 'How-To', 'map' => 'Live map'];
+    public const PAGES = ['home' => 'Homepage', 'how-to' => 'How-to Guide', 'map' => 'Live map'];
 
     /** The records pages, in a section of their own. Every event is the one page, whatever its name. */
     public const RECORDS = ['records' => 'All events', 'event-review' => 'Any event'];
