@@ -6,60 +6,42 @@ use App\Support\PageVisits;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\View\View;
 
 // The /console page, and the developer messages it sends to controllers' plugins.
 //
-// The password is checked here, on the server, and remembered in the session. Messages go to the
+// Only developers may use it: someone signed in through OzSystems with one of the roles in
+// ozsystems.console_roles (User::isDeveloper), checked here, on the server, on every request - a role
+// taken away in OzSystems closes the console at the next sync of the accounts. Messages go to the
 // OzServer API's /admin/messages routes with the API's CONSOLE_TOKEN, which only this server holds:
 // putting text into every controller's vatSys has to be gated by something the browser cannot read.
-// The log feed is read here too (GET /api/v1/client-logs), so the same password stands in front of
-// it and the token it is read with stays on this server.
+// The log feed is read here too (GET /api/v1/client-logs), so the token it is read with stays on this
+// server as well.
 class ConsoleController extends Controller
 {
     // Every developer message is signed this way.
     private const SENDER = 'OzServer Development Team';
 
-    public function show(Request $request): View
+    private const REFUSED = 'You do not have permission to access the OzServer console.';
+
+    /** Reached signed in (the route's auth middleware); anyone but a developer is sent to the homepage. */
+    public function show(Request $request): View|RedirectResponse
     {
-        abort_if(blank(config('services.ozserver_api.console_password')), 404);
+        if (! self::isDeveloper($request)) {
+            return redirect()->route('home')->with('error', self::REFUSED);
+        }
 
         return view('console', [
-            'unlocked' => $request->session()->get('console_unlocked') === true,
             'messagingEnabled' => filled(config('services.ozserver_api.console_token')),
         ]);
     }
 
-    public function unlock(Request $request): JsonResponse
-    {
-        $expected = (string) config('services.ozserver_api.console_password');
-        abort_if($expected === '', 404);
-
-        // Anything but a string (password[]=...) is simply a wrong password.
-        $given = $request->input('password');
-        if (! is_string($given) || ! hash_equals($expected, $given)) {
-            return response()->json(['message' => 'Incorrect password.'], 401);
-        }
-
-        // A fresh session id for the unlocked session.
-        $request->session()->regenerate();
-        $request->session()->put('console_unlocked', true);
-
-        return response()->json(['unlocked' => true]);
-    }
-
-    public function lock(Request $request): JsonResponse
-    {
-        $request->session()->forget('console_unlocked');
-
-        return response()->json(['unlocked' => false]);
-    }
-
     public function messages(Request $request): JsonResponse
     {
-        $this->ensureUnlocked($request);
+        $this->ensureMessaging($request);
 
         return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/messages', [
             'days' => (int) $request->query('days', 7),
@@ -68,7 +50,7 @@ class ConsoleController extends Controller
 
     public function send(Request $request): JsonResponse
     {
-        $this->ensureUnlocked($request);
+        $this->ensureMessaging($request);
 
         $data = $request->validate([
             'title' => ['nullable', 'string', 'max:120'],
@@ -96,7 +78,7 @@ class ConsoleController extends Controller
     // Controllers connected now, for the To checklist.
     public function clients(Request $request): JsonResponse
     {
-        $this->ensureUnlocked($request);
+        $this->ensureMessaging($request);
 
         $server = (string) $request->query('server', 'all');
         abort_unless(in_array($server, ['all', 'live', 'sb1', 'sb2'], true), 422, 'Unknown server.');
@@ -106,7 +88,7 @@ class ConsoleController extends Controller
 
     public function withdraw(Request $request, int $id): JsonResponse
     {
-        $this->ensureUnlocked($request);
+        $this->ensureMessaging($request);
 
         return $this->forward(fn (PendingRequest $api) => $api->post("/api/v1/admin/messages/{$id}/withdraw"));
     }
@@ -115,7 +97,7 @@ class ConsoleController extends Controller
     // there is none: the API takes either.
     public function logs(Request $request): JsonResponse
     {
-        abort_unless($request->session()->get('console_unlocked') === true, 401, 'The console is locked.');
+        self::ensureDeveloper($request);
 
         // The same limits the API applies, so a bad value is answered here.
         $data = $request->validate([
@@ -135,14 +117,27 @@ class ConsoleController extends Controller
     // How often the public pages are looked at (App\Support\PageVisits).
     public function visits(Request $request): JsonResponse
     {
-        abort_unless($request->session()->get('console_unlocked') === true, 401, 'The console is locked.');
+        self::ensureDeveloper($request);
 
         return response()->json(PageVisits::summary());
     }
 
-    private function ensureUnlocked(Request $request): void
+    private static function isDeveloper(Request $request): bool
     {
-        abort_unless($request->session()->get('console_unlocked') === true, 401, 'The console is locked.');
+        return $request->user()?->isDeveloper() === true;
+    }
+
+    // Signed out (or their OzSystems session ended): 401, which the open console answers by reloading,
+    // and so signing in again. Signed in without a developer role: 403.
+    private static function ensureDeveloper(Request $request): void
+    {
+        abort_if($request->user() === null, 401, 'Signed out - sign in again.');
+        abort_unless(self::isDeveloper($request), 403, self::REFUSED);
+    }
+
+    private function ensureMessaging(Request $request): void
+    {
+        self::ensureDeveloper($request);
         abort_if(blank(config('services.ozserver_api.console_token')), 503, 'Developer messages are not configured.');
     }
 

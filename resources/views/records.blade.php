@@ -50,6 +50,10 @@
             .ev-state { font-size: 14.5px; font-weight: 500; white-space: nowrap; color: var(--muted); }
             .ev-state.watch { color: var(--accent); }
             .ev-state.rec { color: var(--bad); }
+            .ev-seen { margin: 6px 0 0; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+            .ev-seen.yes { color: var(--good); }
+            .oz-intro .oz-hint { margin-top: 10px; font-size: 15px; color: var(--ice-dim); }
+            .oz-intro .oz-hint a { color: var(--ice); }
             .note { margin: 40px 0 0; color: var(--muted); }
 
             footer { margin-top: 56px; border-top: 1px solid var(--rule); padding-block: 34px; font-size: 14px; color: var(--muted); }
@@ -67,6 +71,7 @@
         </style>
     </head>
     <body>
+        @include('partials.flash')
         <header class="oz-topbar">
             <div class="wrap">
                 <a class="oz-brand" href="/">@include('partials.mark')OzServer</a>
@@ -74,6 +79,11 @@
                     <a href="/live-map">Live map</a>
                     <a href="/records" aria-current="page">Records</a>
                     <a href="/how-to">How-To</a>
+                    @if ($signedIn)
+                        <a href="/auth/logout">Log out</a>
+                    @else
+                        <a href="/auth/sso/login">Log in</a>
+                    @endif
                 </nav>
             </div>
         </header>
@@ -81,6 +91,9 @@
             <div class="wrap">
                 <h1>Event records</h1>
                 <p>VATPAC events as OzServer saw them. Open one to play it back: who controlled which airspace, where the traffic was, and who it was with.</p>
+                @unless ($signedIn)
+                    <p class="oz-hint"><a href="/auth/sso/login">Log in</a> to see which events you have already watched.</p>
+                @endunless
             </div>
         </div>
 
@@ -101,6 +114,10 @@
         <script>
             const apiBaseUrl = @json(rtrim(config('services.ozserver_api.url'), '/'));
             const root = document.getElementById('events');
+            // Signed in: the events this member has opened, by slug or VATSIM id, with when they first
+            // did (App\Support\EventViews). Nobody else's openings are kept.
+            const SIGNED_IN = @json($signedIn);
+            const VIEWED = @json((object) $viewed);
 
             // Every name here comes from VATSIM's event list, so it goes in as text, never as markup.
             function el(tag, className, text) {
@@ -138,6 +155,11 @@
                 }
                 const text = el('div');
                 text.append(el('h3', 'ev-name', event.name), el('p', 'ev-when', when(event)));
+                if (SIGNED_IN && watchable) {
+                    const viewedAt = VIEWED[event.slug] ?? VIEWED[String(event.id)];
+                    const date = viewedAt && new Date(viewedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+                    text.append(el('p', viewedAt ? 'ev-seen yes' : 'ev-seen', viewedAt ? `Viewed ${date}` : 'Not viewed yet'));
+                }
                 if (event.airports.length) text.append(el('p', 'ev-ads', event.airports.slice(0, 12).join('  ') + (event.airports.length > 12 ? `  +${event.airports.length - 12}` : '')));
                 const [label, className] = STATES[event.status] ?? ['', ''];
                 item.append(text, el('span', `ev-state ${className}`, label));

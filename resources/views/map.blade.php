@@ -271,6 +271,7 @@
         </style>
     </head>
     <body @class(['oz-review' => isset($review)])>
+        @include('partials.flash')
         <div id="map"></div>
 
         <header class="oz-panel oz-topbar">

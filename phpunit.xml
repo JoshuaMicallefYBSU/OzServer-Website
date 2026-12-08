@@ -32,5 +32,9 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Never the OzSystems a developer's own .env points at: tests set it up themselves (AuthTest) -->
+        <env name="OZSYSTEMS_URL" value=""/>
+        <env name="OZSYSTEMS_CLIENT_ID" value=""/>
+        <env name="OZSYSTEMS_CLIENT_SECRET" value=""/>
     </php>
 </phpunit>

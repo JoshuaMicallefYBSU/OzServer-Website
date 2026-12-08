@@ -53,7 +53,7 @@ Beyond Laravel's own settings, `.env` takes:
 | --- | --- |
 | `OZSERVER_API_URL` | The API's origin. Defaults to `https://api.ozserver.org` |
 | `MAPBOX_ACCESS_TOKEN` | The live map's base map (a public Mapbox token) |
-| `OZSERVER_CONSOLE_PASSWORD` | Gates `/console`. Unset, there is no console |
+| `OZSYSTEMS_URL`, `OZSYSTEMS_CLIENT_ID`, `OZSYSTEMS_CLIENT_SECRET`, `OZSYSTEMS_REDIRECT_URI` | Signing in through OzSystems, as on OzBays (ID and secret from Sites in OzSystems; callback `/auth/ozsystems/callback`). Only the Lead Developer and Developer roles may open `/console` |
 | `OZSERVER_CONSOLE_TOKEN` | The API's `CONSOLE_TOKEN`, for sending developer messages from the console |
 | `OZSERVER_CLIENT_LOGS_TOKEN` | The API's `CLIENT_LOGS_TOKEN`, for the console's log feed. Unset, `OZSERVER_CONSOLE_TOKEN` is used |
 

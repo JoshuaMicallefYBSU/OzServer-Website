@@ -136,6 +136,7 @@
         </style>
     </head>
     <body>
+        @include('partials.flash')
         @php
             // Where the public folder sits in the site's URLs: '' when it is the web root, as on a
             // development machine, and '/public' on a host that serves the project folder itself,

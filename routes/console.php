@@ -4,8 +4,13 @@ use App\Support\ChartViews;
 use App\Support\VatsysCoordinate;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schedule;
 
-// Nothing scheduled here - OzServer-API owns all of this now, against its own
+// The copy of OzSystems' accounts (App\Services\OzSystems\Members), as on OzBays. Where nothing runs the
+// scheduler, EnsureOzSystemsSession refreshes it after a page instead, once it is five minutes old.
+Schedule::command('ozsystems:sync')->everyFiveMinutes()->when(fn () => \App\Services\OzSystems\OzSystemsClient::connected());
+
+// Nothing else scheduled here - OzServer-API owns all of this now, against its own
 // Postgres database: stale-row pruning and VATSIM live-data both run on an
 // internal timer inside its own process (see its runMaintenance/server.ts),
 // and its `npm run dataset:sync` is triggered externally to that service, not

@@ -271,6 +271,7 @@
         </style>
     </head>
     <body>
+        @include('partials.flash')
         <header class="hero" id="top">
             <div class="hero-top">
                 <div class="chart-box">

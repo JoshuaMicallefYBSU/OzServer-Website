@@ -224,16 +224,7 @@
         </style>
     </head>
     <body>
-        <div id="gate" class="oz-gate" @if ($unlocked) hidden @endif>
-            <div class="oz-panel oz-gate-box">
-                <h1>@include('partials.mark')OzServer <span>Console</span></h1>
-                <input type="password" id="gate-password" placeholder="Password" autocomplete="off">
-                <button id="gate-submit">Enter</button>
-                <p id="gate-error" class="oz-gate-error" hidden>Incorrect password.</p>
-            </div>
-        </div>
-
-        <div id="app" @if (! $unlocked) hidden @endif>
+        <div id="app">
             <header class="oz-panel oz-topbar">
                 <a class="oz-brand" href="/" title="OzServer home">@include('partials.mark')OzServer <span>Console</span></a>
                 <select id="server" class="oz-input" aria-label="Server">
@@ -250,7 +241,7 @@
                 </select>
                 <div class="oz-stats" id="stats"></div>
                 <div class="oz-live" id="live" title="Log feed"><i></i><span>Connecting…</span></div>
-                <button class="oz-btn" id="lock">Lock</button>
+                <a class="oz-btn" href="/auth/logout" style="text-decoration:none" title="Signed in as {{ auth()->user()->fullName('FLC') }}">Sign out</a>
             </header>
 
             <div class="oz-body">
@@ -359,7 +350,6 @@
 
         <script>
             const apiBaseUrl = @json(rtrim(config('services.ozserver_api.url'), '/'));
-            const INITIALLY_UNLOCKED = @json($unlocked);
             const MESSAGING_ENABLED = @json($messagingEnabled);
             const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
             const SERVERS = ['live', 'sb1', 'sb2'];
@@ -389,36 +379,6 @@
                 try { body = await response.json(); } catch { body = null; }
                 return { ok: response.ok, status: response.status, body };
             }
-
-            // ---------------------------------------------------------------------------------
-            // Gate: the password is checked on the server and remembered in the session.
-            // ---------------------------------------------------------------------------------
-            const gate = document.getElementById('gate');
-            const app = document.getElementById('app');
-            let started = false;
-
-            function unlock() {
-                gate.hidden = true;
-                app.hidden = false;
-                if (!started) { started = true; start(); }
-            }
-
-            async function tryUnlock() {
-                const password = document.getElementById('gate-password').value;
-                const result = await consoleFetch('/console/unlock', { method: 'POST', body: JSON.stringify({ password }) });
-                if (result.ok) return unlock();
-                // The page sat open until its session ran out: a fresh one, not "wrong password".
-                if (result.status === 419) return window.location.reload();
-                const error = document.getElementById('gate-error');
-                error.textContent = result.status === 429 ? 'Too many attempts - wait a minute.' : 'Incorrect password.';
-                error.hidden = false;
-            }
-            document.getElementById('gate-submit').addEventListener('click', tryUnlock);
-            document.getElementById('gate-password').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
-            document.getElementById('lock').addEventListener('click', async () => {
-                await consoleFetch('/console/lock', { method: 'POST' });
-                window.location.reload();
-            });
 
             // ---------------------------------------------------------------------------------
             // What a log line is about. Each plugin line has a category; the API's own lines
@@ -684,12 +644,12 @@
             const liveEl = document.getElementById('live');
             function setLive(on, text) { liveEl.classList.toggle('on', on); liveEl.querySelector('span').textContent = text; }
 
-            // Through this site (/console/api/logs), which reads the API for the unlocked console.
+            // Through this site (/console/api/logs), which reads the API for a signed-in developer.
             async function fetchLogs(since, limit) {
                 const params = new URLSearchParams({ since, limit: String(limit) });
                 if (state.server !== 'all') params.set('server', state.server);
                 const r = await consoleFetch(`/console/api/logs?${params}`);
-                if (r.status === 401) { window.location.reload(); throw new Error('locked'); }
+                if (r.status === 401 || r.status === 403) { window.location.reload(); throw new Error('locked'); }
                 if (!r.ok || !Array.isArray(r.body)) throw new Error(`HTTP ${r.status}`);
                 return r.body;
             }
@@ -731,7 +691,7 @@
                 if (MESSAGING_ENABLED) {
                     const r = await consoleFetch(`/console/api/clients?server=${state.server}`);
                     if (r.ok && Array.isArray(r.body)) state.clients = r.body;
-                    else if (r.status === 401) return window.location.reload();
+                    else if (r.status === 401 || r.status === 403) return window.location.reload();
                 }
                 renderStats(); renderControllers(); renderPicker(); if (!detailsBusy()) renderDetails();
             }
@@ -933,7 +893,7 @@
             }
             async function refreshVisits() {
                 const r = await consoleFetch('/console/api/visits');
-                if (r.status === 401) return window.location.reload();
+                if (r.status === 401 || r.status === 403) return window.location.reload();
                 if (r.ok && r.body?.totals) { state.visits = r.body; if (!state.focus && !detailsBusy()) renderDetails(); }
             }
 
@@ -1139,7 +1099,7 @@
 
                 async function load() {
                     const r = await consoleFetch('/console/api/messages');
-                    if (r.status === 401) return window.location.reload();
+                    if (r.status === 401 || r.status === 403) return window.location.reload();
                     if (!r.ok) { list.innerHTML = `<div class="oz-empty">${esc(r.body?.message || 'Could not load messages.')}</div>`; return; }
                     replyIds = Array.isArray(r.body) ? r.body.flatMap(m => (m.replies || []).map(x => x.id)) : [];
                     if (tabShown() || firstLoad) { markSeen(); firstLoad = false; }
@@ -1306,7 +1266,7 @@
                 setInterval(refreshState, STATE_POLL_MS);
             }
 
-            if (INITIALLY_UNLOCKED) unlock();
+            start();
         </script>
     </body>
 </html>
