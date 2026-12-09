@@ -17,7 +17,4 @@ return [
 
     // Stop a sync that would remove more people than this - OzSystems is probably missing some
     'max_removed' => env('OZSYSTEMS_MAX_REMOVED', 10),
-
-    // The OzSystems roles that open the /console. Anyone else signed in is sent away from it.
-    'console_roles' => ['Lead Developer', 'Developer'],
 ];

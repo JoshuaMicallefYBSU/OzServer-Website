@@ -43,10 +43,11 @@ foreach (['/ops', '/map'] as $oldMapUrl) {
         '/live-map'.(request()->getQueryString() ? '?'.request()->getQueryString() : ''), 301));
 }
 
-// The console is for developers only: anyone signed in through OzSystems with one of the roles in
-// ozsystems.console_roles. Anyone not signed in is sent to sign in first; anyone else signed in is
-// sent to the homepage, told they may not open it (ConsoleController). The message and log routes
-// forward to the OzServer API with tokens only this server holds.
+// The console is for whoever holds its attributes in OzSystems: "view console" to open it and read
+// everything, "send console messages" to send and withdraw messages, "edit division info" to change
+// division codes. Anyone not signed in is sent to sign in first; anyone else signed in is sent to the
+// homepage, told they may not open it (ConsoleController). The message and log routes forward to the
+// OzServer API with tokens only this server holds.
 //
 // Each throttle is named: unnamed ones are all counted together per address.
 Route::get('/console', [ConsoleController::class, 'show'])->middleware('auth');
@@ -56,6 +57,13 @@ Route::prefix('/console/api')->middleware('throttle:60,1,console-api')->group(fu
     // At most 15 digits: a longer id would not fit the int the controller takes.
     Route::post('/messages/{id}/withdraw', [ConsoleController::class, 'withdraw'])->where('id', '[0-9]{1,15}');
     Route::get('/clients', [ConsoleController::class, 'clients']);
+    // Each division's code, for its public stats at api.ozserver.org/stats/{code}.
+    Route::get('/divisions', [ConsoleController::class, 'divisions']);
+    Route::put('/divisions/{region}', [ConsoleController::class, 'updateDivision'])->where('region', '[a-z-]{1,40}');
+    // Each division's keys for its controllers' own figures: made and revoked with "edit division info".
+    Route::post('/divisions/{region}/tokens', [ConsoleController::class, 'createDivisionToken'])->where('region', '[a-z-]{1,40}');
+    Route::delete('/divisions/{region}/tokens/{id}', [ConsoleController::class, 'revokeDivisionToken'])
+        ->where(['region' => '[a-z-]{1,40}', 'id' => '[0-9]{1,15}']);
 });
 // The log feed is read every 2 seconds by each open console (30 a minute), so it is counted apart
 // from the routes above: room for three consoles behind one address, and their history loads.

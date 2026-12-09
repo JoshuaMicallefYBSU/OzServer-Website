@@ -13,9 +13,10 @@ use Illuminate\View\View;
 
 // The /console page, and the developer messages it sends to controllers' plugins.
 //
-// Only developers may use it: someone signed in through OzSystems with one of the roles in
-// ozsystems.console_roles (User::isDeveloper), checked here, on the server, on every request - a role
-// taken away in OzSystems closes the console at the next sync of the accounts. Messages go to the
+// Each part needs an OzServer attribute, given to roles in OzSystems: "view console" to open it and
+// read everything, "send console messages" to send and withdraw messages, and "edit division info" to
+// change division codes. Checked here, on the server, on every request - an attribute taken away in
+// OzSystems closes that part at the next sync of the accounts. Messages go to the
 // OzServer API's /admin/messages routes with the API's CONSOLE_TOKEN, which only this server holds:
 // putting text into every controller's vatSys has to be gated by something the browser cannot read.
 // The log feed is read here too (GET /api/v1/client-logs), so the token it is read with stays on this
@@ -25,23 +26,31 @@ class ConsoleController extends Controller
     // Every developer message is signed this way.
     private const SENDER = 'OzServer Development Team';
 
+    public const VIEW = 'view console';
+
+    public const SEND = 'send console messages';
+
+    public const EDIT_DIVISIONS = 'edit division info';
+
     private const REFUSED = 'You do not have permission to access the OzServer console.';
 
-    /** Reached signed in (the route's auth middleware); anyone but a developer is sent to the homepage. */
+    /** Reached signed in (the route's auth middleware); anyone who may not view it is sent to the homepage. */
     public function show(Request $request): View|RedirectResponse
     {
-        if (! self::isDeveloper($request)) {
+        if (! $request->user()->can(self::VIEW)) {
             return redirect()->route('home')->with('error', self::REFUSED);
         }
 
         return view('console', [
             'messagingEnabled' => filled(config('services.ozserver_api.console_token')),
+            'canSend' => $request->user()->can(self::SEND),
+            'canEditDivisions' => $request->user()->can(self::EDIT_DIVISIONS),
         ]);
     }
 
     public function messages(Request $request): JsonResponse
     {
-        $this->ensureMessaging($request);
+        $this->ensureMessaging($request, self::VIEW);
 
         return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/messages', [
             'days' => (int) $request->query('days', 7),
@@ -50,7 +59,7 @@ class ConsoleController extends Controller
 
     public function send(Request $request): JsonResponse
     {
-        $this->ensureMessaging($request);
+        $this->ensureMessaging($request, self::SEND);
 
         $data = $request->validate([
             'title' => ['nullable', 'string', 'max:120'],
@@ -75,10 +84,10 @@ class ConsoleController extends Controller
         ]));
     }
 
-    // Controllers connected now, for the To checklist.
+    // Controllers connected now: the console's list of them, and the To checklist.
     public function clients(Request $request): JsonResponse
     {
-        $this->ensureMessaging($request);
+        $this->ensureMessaging($request, self::VIEW);
 
         $server = (string) $request->query('server', 'all');
         abort_unless(in_array($server, ['all', 'live', 'sb1', 'sb2'], true), 422, 'Unknown server.');
@@ -88,7 +97,7 @@ class ConsoleController extends Controller
 
     public function withdraw(Request $request, int $id): JsonResponse
     {
-        $this->ensureMessaging($request);
+        $this->ensureMessaging($request, self::SEND);
 
         return $this->forward(fn (PendingRequest $api) => $api->post("/api/v1/admin/messages/{$id}/withdraw"));
     }
@@ -97,7 +106,7 @@ class ConsoleController extends Controller
     // there is none: the API takes either.
     public function logs(Request $request): JsonResponse
     {
-        self::ensureDeveloper($request);
+        self::ensureAllowed($request, self::VIEW);
 
         // The same limits the API applies, so a bad value is answered here.
         $data = $request->validate([
@@ -117,27 +126,81 @@ class ConsoleController extends Controller
     // How often the public pages are looked at (App\Support\PageVisits).
     public function visits(Request $request): JsonResponse
     {
-        self::ensureDeveloper($request);
+        self::ensureAllowed($request, self::VIEW);
 
         return response()->json(PageVisits::summary());
     }
 
-    private static function isDeveloper(Request $request): bool
-    {
-        return $request->user()?->isDeveloper() === true;
-    }
-
     // Signed out (or their OzSystems session ended): 401, which the open console answers by reloading,
-    // and so signing in again. Signed in without a developer role: 403.
-    private static function ensureDeveloper(Request $request): void
+    // and so signing in again. Signed in without the attribute: 403. Every part needs "view console"
+    // as well as its own attribute, so nothing is done from a console its user could not open.
+    private static function ensureAllowed(Request $request, string $attribute): void
     {
         abort_if($request->user() === null, 401, 'Signed out - sign in again.');
-        abort_unless(self::isDeveloper($request), 403, self::REFUSED);
+        abort_unless($request->user()->can(self::VIEW), 403, self::REFUSED);
+        abort_unless($request->user()->can($attribute), 403, 'You do not have permission to do that in the OzServer console.');
     }
 
-    private function ensureMessaging(Request $request): void
+    // Divisions: each one's code, which its public stats are served under (api.ozserver.org/stats/{code}).
+    public function divisions(Request $request): JsonResponse
     {
-        self::ensureDeveloper($request);
+        $this->ensureConsoleToken($request, self::VIEW);
+
+        $response = $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/divisions'));
+
+        // Without "edit division info" the tab is read only, and no part of any key is shown.
+        if (! $request->user()->can(self::EDIT_DIVISIONS) && $response->isSuccessful() && is_array($divisions = $response->getData())) {
+            foreach ($divisions as $division) {
+                foreach ($division->tokens ?? [] as $token) {
+                    $token->prefix = '';
+                }
+            }
+            $response->setData($divisions);
+        }
+
+        return $response;
+    }
+
+    // A key a division reads its controllers' own figures with (/stats/{code}/cid/{cid} and
+    // /all-controllers). The answer carries the key itself, the only time it is sent.
+    public function createDivisionToken(Request $request, string $region): JsonResponse
+    {
+        $this->ensureConsoleToken($request, self::EDIT_DIVISIONS);
+
+        $data = $request->validate(['label' => ['required', 'string', 'max:80']]);
+
+        return $this->forward(fn (PendingRequest $api) => $api->post('/api/v1/admin/divisions/'.rawurlencode($region).'/tokens', [
+            'label' => $data['label'],
+        ]));
+    }
+
+    public function revokeDivisionToken(Request $request, string $region, int $id): JsonResponse
+    {
+        $this->ensureConsoleToken($request, self::EDIT_DIVISIONS);
+
+        return $this->forward(fn (PendingRequest $api) => $api->delete('/api/v1/admin/divisions/'.rawurlencode($region).'/tokens/'.$id));
+    }
+
+    public function updateDivision(Request $request, string $region): JsonResponse
+    {
+        $this->ensureConsoleToken($request, self::EDIT_DIVISIONS);
+
+        $data = $request->validate(['code' => ['required', 'string', 'regex:/^[A-Za-z0-9]{2,10}$/']]);
+
+        return $this->forward(fn (PendingRequest $api) => $api->put('/api/v1/admin/divisions/'.rawurlencode($region), [
+            'code' => strtoupper($data['code']),
+        ]));
+    }
+
+    private function ensureConsoleToken(Request $request, string $attribute): void
+    {
+        self::ensureAllowed($request, $attribute);
+        abort_if(blank(config('services.ozserver_api.console_token')), 503, 'The console token is not configured.');
+    }
+
+    private function ensureMessaging(Request $request, string $attribute): void
+    {
+        self::ensureAllowed($request, $attribute);
         abort_if(blank(config('services.ozserver_api.console_token')), 503, 'Developer messages are not configured.');
     }
 

@@ -25,6 +25,7 @@ class User extends Authenticatable
             'active' => (bool) $account['active'],
             'names' => $account['name'],
             'role_list' => $account['roles'] ?? [],
+            'ability_list' => $account['attributes'] ?? [],
             'sessions_valid_from' => $account['sessions_valid_from'] ?? null,
         ], true);
 
@@ -59,10 +60,13 @@ class User extends Authenticatable
         return array_intersect($roles, $this->role_list) !== [];
     }
 
-    /** May open the /console: one of the OzSystems roles in ozsystems.console_roles. */
-    public function isDeveloper(): bool
+    /**
+     * Holds this OzServer attribute in OzSystems. Only trusted while OzSystems can be read, and never for a suspended
+     * account. Used by the gate - call can() instead.
+     */
+    public function holds(string $attribute): bool
     {
-        return $this->active && $this->hasAnyRole(config('ozsystems.console_roles'));
+        return $this->active && in_array($attribute, $this->ability_list, true) && ! app(Members::class)->isStale();
     }
 
     public function save(array $options = []): bool

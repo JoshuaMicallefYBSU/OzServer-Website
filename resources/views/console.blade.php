@@ -70,6 +70,20 @@
                 display: inline-flex; align-items: center; gap: 4px; margin: 2px 3px 2px 0; padding: 1px 7px; border-radius: 999px;
                 border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); font-family: var(--mono); font-size: 11px;
             }
+            .oz-division { display: grid; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+            .oz-division .head { display: flex; align-items: baseline; gap: 8px; }
+            .oz-division .row { display: flex; gap: 8px; }
+            .oz-division .row .oz-input { flex: 1; text-transform: uppercase; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+            .oz-division a { color: var(--accent); font-size: 12.5px; word-break: break-all; }
+            .oz-keys { display: grid; gap: 6px; }
+            .oz-key { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+            .oz-key .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .oz-key code { color: var(--muted); }
+            .oz-key small { color: var(--muted); white-space: nowrap; }
+            .oz-key-new { display: flex; gap: 8px; }
+            .oz-key-new .oz-input { flex: 1; }
+            .oz-key-shown { display: grid; gap: 6px; padding: 8px; border: 1px solid rgba(250, 204, 21, 0.45); border-radius: 6px; font-size: 12px; }
+            .oz-key-shown .oz-input { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
             .oz-section-title { margin: 12px 2px 6px; font-size: 11.5px; color: var(--muted); }
             .oz-empty { color: var(--faint); padding: 14px 6px; }
 
@@ -294,10 +308,14 @@
                     <nav class="oz-tabs">
                         <button data-tab="details" class="active">Details</button>
                         <button data-tab="messages" @if (! $messagingEnabled) hidden @endif>Messages<span class="count" id="reply-count" title="New replies" hidden></span></button>
+                        <button data-tab="divisions" @if (! $messagingEnabled) hidden @endif>Divisions</button>
                     </nav>
                     <div class="oz-tab-body oz-detail" data-body="details" id="details"></div>
                     <div class="oz-tab-body" data-body="messages" hidden>
-                        <form class="oz-compose" id="compose" autocomplete="off">
+                        @unless ($canSend)
+                            <div class="oz-hint">You can read the messages sent, but not send or withdraw them.</div>
+                        @endunless
+                        <form class="oz-compose" id="compose" autocomplete="off" @unless ($canSend) hidden @endunless>
                             <div class="oz-hint">Pops up in each controller's vatSys with a sound, signed <b>OzServer Development Team</b>.</div>
                             <div class="row">
                                 <div>
@@ -344,6 +362,10 @@
                         <div class="oz-section-title" style="margin-top:18px">Sent - last 7 days</div>
                         <div id="sent"><div class="oz-empty">Loading…</div></div>
                     </div>
+                    <div class="oz-tab-body" data-body="divisions" hidden>
+                        <div class="oz-hint">Each division's stats are public at <b>api.ozserver.org/stats/{code}</b>.@if ($canEditDivisions) A new code takes effect at once, and the old address stops working.@else You can see the codes, but not change them.@endif</div>
+                        <div id="divisions"><div class="oz-empty">Loading…</div></div>
+                    </div>
                 </aside>
             </div>
         </div>
@@ -351,6 +373,9 @@
         <script>
             const apiBaseUrl = @json(rtrim(config('services.ozserver_api.url'), '/'));
             const MESSAGING_ENABLED = @json($messagingEnabled);
+            // What this person may do besides look (their OzServer attributes). The server checks again.
+            const CAN_SEND = @json($canSend);
+            const CAN_EDIT_DIVISIONS = @json($canEditDivisions);
             const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
             const SERVERS = ['live', 'sb1', 'sb2'];
 
@@ -970,8 +995,120 @@
                 for (const b of document.querySelectorAll('.oz-tabs button')) b.classList.toggle('active', b.dataset.tab === name);
                 for (const body of document.querySelectorAll('.oz-right [data-body]')) body.hidden = body.dataset.body !== name;
                 if (name === 'messages' && onMessagesShown) onMessagesShown();
+                if (name === 'divisions') loadDivisions();
             }
             for (const b of document.querySelectorAll('.oz-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+
+            // ---------------------------------------------------------------------------------
+            // Divisions: the code each division's public stats are served under.
+            // ---------------------------------------------------------------------------------
+            async function loadDivisions() {
+                const root = document.getElementById('divisions');
+                const r = await consoleFetch('/console/api/divisions');
+                if (!r.ok || !Array.isArray(r.body)) {
+                    root.innerHTML = `<div class="oz-empty">${esc(r.body?.message || 'The divisions could not be read.')}</div>`;
+                    return;
+                }
+                // A key in use: who it is for, its first characters (empty when read only), when it
+                // was made and last used, and Revoke for whoever may edit.
+                const keyRow = (d, t) => `
+                    <div class="oz-key" data-id="${esc(t.id)}">
+                        <span class="name" title="${esc(t.label)}">${esc(t.label)}</span>
+                        ${t.prefix ? `<code>${esc(t.prefix)}…</code>` : ''}
+                        <small title="Made ${esc(stamp(t.created_at))}">${t.last_used_at ? 'used ' + esc(ago(t.last_used_at)) + ' ago' : 'never used'}</small>
+                        ${CAN_EDIT_DIVISIONS ? `<button type="button" class="oz-btn danger" data-revoke="${esc(t.id)}">Revoke</button>` : ''}
+                    </div>`;
+
+                root.innerHTML = r.body.map(d => `
+                    <div class="oz-division" data-region="${esc(d.region)}">
+                        <form class="oz-code" autocomplete="off">
+                            <div class="head"><b>${esc(d.name)}</b> <span class="oz-hint">${esc(d.region_label)}</span></div>
+                            <div class="row">
+                                <input class="oz-input" name="code" value="${esc(d.code)}" maxlength="10" pattern="[A-Za-z0-9]{2,10}" aria-label="${esc(d.name)} code" required ${CAN_EDIT_DIVISIONS ? '' : 'readonly'}>
+                                ${CAN_EDIT_DIVISIONS ? '<button type="submit" class="oz-btn primary">Save</button>' : ''}
+                            </div>
+                            <a href="${esc(apiBaseUrl + d.url)}" target="_blank" rel="noopener">${esc(apiBaseUrl.replace(/^https?:\/\//, '') + d.url)}</a>
+                            <div class="oz-status"></div>
+                        </form>
+                        <div class="oz-keys">
+                            <div class="oz-section-title">Keys for controllers' own figures (/cid and /all-controllers)</div>
+                            <div class="oz-key-list">${(d.tokens || []).map(t => keyRow(d, t)).join('') || '<div class="oz-hint">No keys yet.</div>'}</div>
+                            ${CAN_EDIT_DIVISIONS ? `
+                            <form class="oz-key-new" autocomplete="off">
+                                <input class="oz-input" name="label" maxlength="80" placeholder="Who it is for" aria-label="Who the new ${esc(d.name)} key is for" required>
+                                <button type="submit" class="oz-btn">New key</button>
+                            </form>
+                            <div class="oz-key-shown" hidden>
+                                <span>Copy this key now: it is not shown again.</span>
+                                <input class="oz-input" readonly aria-label="The new key">
+                            </div>` : `
+                            <input class="oz-input" value="" placeholder="Keys are only shown to those who may edit divisions" aria-label="Key" readonly>`}
+                            <div class="oz-status oz-key-status"></div>
+                        </div>
+                    </div>`).join('') || '<div class="oz-empty">No divisions.</div>';
+
+                if (CAN_EDIT_DIVISIONS) {
+                    for (const card of root.querySelectorAll('.oz-division')) {
+                        const region = encodeURIComponent(card.dataset.region);
+                        const status = card.querySelector('.oz-key-status');
+                        const list = card.querySelector('.oz-key-list');
+                        const shown = card.querySelector('.oz-key-shown');
+
+                        card.querySelector('.oz-key-new').addEventListener('submit', async e => {
+                            e.preventDefault();
+                            const form = e.currentTarget;
+                            const button = form.querySelector('button');
+                            button.disabled = true;
+                            status.textContent = 'Making a key…';
+                            const made = await consoleFetch(`/console/api/divisions/${region}/tokens`, {
+                                method: 'POST', body: JSON.stringify({ label: form.elements.label.value.trim() }),
+                            });
+                            button.disabled = false;
+                            if (!made.ok || !made.body?.token) { status.textContent = made.body?.message || `No key made (HTTP ${made.status}).`; return; }
+                            status.textContent = '';
+                            form.reset();
+                            shown.hidden = false;
+                            const field = shown.querySelector('input');
+                            field.value = made.body.token;
+                            field.select();
+                            if (list.querySelector('.oz-hint')) list.innerHTML = '';
+                            list.insertAdjacentHTML('beforeend', keyRow(null, made.body));
+                        });
+
+                        list.addEventListener('click', async e => {
+                            const button = e.target.closest('[data-revoke]');
+                            if (!button || !confirm('Revoke this key? Whoever holds it loses access at once.')) return;
+                            button.disabled = true;
+                            const gone = await consoleFetch(`/console/api/divisions/${region}/tokens/${encodeURIComponent(button.dataset.revoke)}`, { method: 'DELETE' });
+                            if (!gone.ok) { button.disabled = false; status.textContent = gone.body?.message || `Not revoked (HTTP ${gone.status}).`; return; }
+                            button.closest('.oz-key').remove();
+                            if (!list.querySelector('.oz-key')) list.innerHTML = '<div class="oz-hint">No keys yet.</div>';
+                            status.textContent = 'Revoked.';
+                        });
+                    }
+                }
+
+                for (const form of root.querySelectorAll('form.oz-code')) {
+                    form.addEventListener('submit', async e => {
+                        e.preventDefault();
+                        if (!CAN_EDIT_DIVISIONS) return;
+                        const status = form.querySelector('.oz-status');
+                        const button = form.querySelector('button');
+                        button.disabled = true;
+                        status.textContent = 'Saving…';
+                        const saved = await consoleFetch(`/console/api/divisions/${encodeURIComponent(form.closest('.oz-division').dataset.region)}`, {
+                            method: 'PUT', body: JSON.stringify({ code: form.elements.code.value.trim() }),
+                        });
+                        button.disabled = false;
+                        if (!saved.ok) { status.textContent = saved.body?.message || `Not saved (HTTP ${saved.status}).`; return; }
+                        status.textContent = `Saved: now ${saved.body.code}.`;
+                        form.elements.code.value = saved.body.code;
+                        const link = form.querySelector('a');
+                        link.href = apiBaseUrl + saved.body.url;
+                        link.textContent = apiBaseUrl.replace(/^https?:\/\//, '') + saved.body.url;
+                    });
+                }
+            }
 
             // ---------------------------------------------------------------------------------
             // Messages: compose (To = everyone, or a checklist of who is connected) and the sent list.
@@ -1057,7 +1194,7 @@
                                 <b>${m.title ? esc(m.title) : '<span style="color:var(--muted)">(no title)</span>'}</b>
                                 ${m.allow_reply ? '<span class="oz-badge accent">replies</span>' : ''}
                                 ${m.withdrawn_at ? '<span class="oz-badge bad">withdrawn</span>' : expired ? '<span class="oz-badge">expired</span>' : ''}
-                                ${!m.withdrawn_at && !expired ? '<button class="oz-btn danger" data-withdraw>Withdraw</button>' : ''}
+                                ${CAN_SEND && !m.withdrawn_at && !expired ? '<button class="oz-btn danger" data-withdraw>Withdraw</button>' : ''}
                             </div>
                             <div class="meta">To ${to} · ${m.server ? esc(m.server) : 'all servers'} · ${stamp(m.created_at)}</div>
                             <div class="body">${esc(m.body)}</div>

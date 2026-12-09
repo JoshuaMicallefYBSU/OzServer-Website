@@ -18,14 +18,14 @@ class AuthTest extends TestCase
         ]);
     }
 
-    private function account(array $roles): array
+    private function account(array $roles, array $attributes = []): array
     {
         return [
             'cid' => 1234567,
             'active' => true,
             'name' => ['first' => 'Test', 'short' => 'Test M', 'full' => 'Test M 1234567'],
             'roles' => $roles,
-            'attributes' => [],
+            'attributes' => $attributes,
             'settings' => (object) [],
             'sessions_valid_from' => null,
         ];
@@ -41,7 +41,7 @@ class AuthTest extends TestCase
         $this->connect();
         Http::fake([
             'ozsystems.example.test/oauth/token' => Http::response(['access_token' => 'user-token']),
-            'ozsystems.example.test/api/v1/me' => Http::response(['account' => $this->account(['Developer']), 'server_time' => now()->toIso8601ZuluString()]),
+            'ozsystems.example.test/api/v1/me' => Http::response(['account' => $this->account(['Developer'], ['view console']), 'server_time' => now()->toIso8601ZuluString()]),
             // The account sync, which signing in may start
             'ozsystems.example.test/api/v1/accounts*' => Http::response(['accounts' => [], 'next' => null]),
         ]);
