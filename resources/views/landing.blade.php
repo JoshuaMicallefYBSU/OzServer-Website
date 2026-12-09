@@ -356,11 +356,10 @@
                 <div class="rail-stats wrap" id="rail-stats" aria-label="Controller figures for the last 30 days">
                     <span class="stat-period">Last <span id="s-days">30</span> days</span>
                     <div class="stat"><span class="stat-label">Hours controlled</span><b id="s-hours">&ndash;</b><small id="s-connections"></small></div>
-                    <div class="stat"><span class="stat-label">Tags controlled</span><b id="s-total-tags">&ndash;</b><small id="s-tag-rate"></small></div>
+                    <div class="stat"><span class="stat-label">By position type</span><ol id="s-types"><li>&ndash;</li></ol></div>
                     <div class="stat"><span class="stat-label">Most-worked positions</span><ol id="s-top"><li>&ndash;</li></ol></div>
                     <div class="stat"><span class="stat-label">Longest connection</span><b id="s-longest">&ndash;</b><small id="s-longest-at"></small></div>
                     <div class="stat"><span class="stat-label">Most tags in one connection</span><b id="s-tags">&ndash;</b><small id="s-tags-at"></small></div>
-                    <div class="stat"><span class="stat-label">On OzServer</span><b id="s-plugin">&ndash;</b><small>of hours with the plugin</small></div>
                 </div>
             </div>
             <div id="chips"></div>
@@ -731,10 +730,17 @@
                     count('s-longest-at', own && own.longest ? own.longest.callsign + ' · ' + day(own.longest.logon_at) : '');
                     count('s-tags', own && own.most_tags ? own.most_tags.tags : '–');
                     count('s-tags-at', own && own.most_tags ? own.most_tags.callsign + ' · ' + day(own.most_tags.logon_at) : '');
-                    const tags = own && typeof own.tags === 'number' ? own.tags : null;
-                    count('s-total-tags', tags === null ? '–' : tags.toLocaleString('en-AU'));
-                    count('s-tag-rate', tags !== null && own.hours > 0 ? (tags / own.hours).toLocaleString('en-AU', { maximumFractionDigits: 1 }) + ' per hour' : '');
-                    count('s-plugin', own && own.plugin_percent !== null && own.plugin_percent !== undefined ? own.plugin_percent + '%' : '–');
+                    // ADC (DEL, GND, TWR), TCU (APP, DEP) and ENR (CTR, FSS, FMP).
+                    const types = [['ADC', 'DEL, GND, TWR'], ['TCU', 'APP, DEP'], ['ENR', 'CTR, FSS, FMP']];
+                    el('s-types').replaceChildren(...types.map(([type, positions]) => {
+                        const item = document.createElement('li');
+                        item.title = positions;
+                        const value = document.createElement('span');
+                        const typeHours = own && own.types ? own.types[type] : null;
+                        value.textContent = typeof typeHours === 'number' ? typeHours.toLocaleString('en-AU', { maximumFractionDigits: 1 }) + 'hrs' : '–';
+                        item.append(type, value);
+                        return item;
+                    }));
                 }
                 function readStats() {
                     if (document.hidden && last.stats) return;
