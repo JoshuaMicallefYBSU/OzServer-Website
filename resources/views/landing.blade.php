@@ -112,8 +112,8 @@
             .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 
             .rail { position: relative; border-top: 1px solid var(--night-rule); background: var(--night); }
-            .rail-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 40px; padding-block: 16px; }
-            .live { display: inline-flex; align-items: center; gap: 9px; min-width: 11.5em; font: 500 13.5px/1 var(--mono); color: var(--ice-dim); font-variant-numeric: tabular-nums; }
+            .rail-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 30px; padding-block: 16px; }
+            .live { display: inline-flex; align-items: center; gap: 9px; min-width: 10.4em; font: 500 13.5px/1 var(--mono); color: var(--ice-dim); font-variant-numeric: tabular-nums; }
             .live i { width: 8px; height: 8px; border-radius: 50%; background: #5A6377; flex: none; }
             .live.on { color: var(--ice); }
             .live.on i { background: #56D69A; animation: beat 2.4s ease-out infinite; }
@@ -132,11 +132,21 @@
             @keyframes dwell { to { transform: scaleX(1); } }
             .fig { display: flex; align-items: baseline; gap: 9px; font-size: 14.5px; color: var(--ice-dim); }
             .fig b { min-width: 1ch; font: 500 21px/1 var(--sans); letter-spacing: -.02em; color: var(--ice); font-variant-numeric: tabular-nums; }
-            .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-left: auto; font-size: 13.5px; color: var(--ice-dim); }
+            .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-left: auto; font-size: 13px; color: var(--ice-dim); }
             .legend span { display: inline-flex; align-items: center; gap: 8px; }
             .legend i { width: 14px; height: 10px; border-radius: 2px; }
             .legend .k-plugin { background: rgba(91, 140, 255, .3); box-shadow: inset 0 0 0 1px rgba(132, 168, 255, .8); }
             .legend .k-external { background: rgba(230, 190, 124, .2); box-shadow: inset 0 0 0 1px rgba(230, 190, 124, .7); }
+            /* The region's controller figures over the last 30 days, under the live ones: positions,
+               never people (the API's /map/controller-stats). */
+            .rail-stats { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 44px; padding-block: 16px 20px; border-top: 1px solid var(--night-rule); }
+            .stat { display: grid; gap: 5px; min-width: 0; }
+            .stat-label { font-size: 12.5px; color: var(--ice-dim); letter-spacing: .01em; }
+            .stat-period { align-self: center; font: 500 12px/1 var(--mono); color: var(--ice-dim); text-transform: uppercase; letter-spacing: .08em; }
+            .stat b { font: 500 19px/1.1 var(--sans); letter-spacing: -.02em; color: var(--ice); font-variant-numeric: tabular-nums; }
+            .stat small { font: 500 12.5px/1.2 var(--mono); color: var(--ice-dim); }
+            .stat ol { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font: 500 13.5px/1.3 var(--mono); color: var(--ice); }
+            .stat ol span { color: var(--ice-dim); margin-left: 6px; font-family: var(--sans); font-variant-numeric: tabular-nums; }
 
             .chip, .tip { position: absolute; left: 0; top: 0; font: 500 12.5px/1.35 var(--mono); white-space: nowrap; pointer-events: none; }
             .chip { padding: 5px 9px; border-radius: 6px; background: rgba(6, 10, 19, .78); color: var(--ice); box-shadow: inset 0 0 0 1px rgba(150, 172, 225, .22); }
@@ -243,6 +253,8 @@
                 .rail-inner { gap: 12px 28px; }
                 .live { flex-basis: 100%; }
                 .legend { margin-left: 0; flex-basis: 100%; }
+                .rail-stats { gap: 14px 28px; }
+                .stat-period { flex-basis: 100%; }
                 .split { grid-template-columns: 1fr; gap: 28px; }
                 .points li:first-child { border-top: 1px solid var(--rule); padding-top: 20px; }
                 .release { justify-self: start; }
@@ -336,9 +348,16 @@
                     <span class="fig"><b id="n-sectors">&ndash;</b> sectors staffed</span>
                     <span class="fig"><b id="n-aircraft">&ndash;</b> <span>aircraft in <span id="l-airspace">{{ \Illuminate\Support\Arr::first($views)['airspace'] }}</span></span></span>
                     <span class="legend">
-                        <span><i class="k-plugin"></i>On OzServer</span>
-                        <span><i class="k-external"></i>Without the plugin</span>
+                        <span title="Controllers running the OzServer plugin"><i class="k-plugin"></i>OzServer</span>
+                        <span title="Controllers without the OzServer plugin"><i class="k-external"></i>No plugin</span>
                     </span>
+                </div>
+                <div class="rail-stats wrap" id="rail-stats" aria-label="Controller figures for the last 30 days">
+                    <span class="stat-period">Last <span id="s-days">30</span> days</span>
+                    <div class="stat"><span class="stat-label">Hours controlled</span><b id="s-hours">&ndash;</b><small id="s-connections"></small></div>
+                    <div class="stat"><span class="stat-label">Most-worked positions</span><ol id="s-top"><li>&ndash;</li></ol></div>
+                    <div class="stat"><span class="stat-label">Longest connection</span><b id="s-longest">&ndash;</b><small id="s-longest-at"></small></div>
+                    <div class="stat"><span class="stat-label">Most tags in one connection</span><b id="s-tags">&ndash;</b><small id="s-tags-at"></small></div>
                 </div>
             </div>
             <div id="chips"></div>
@@ -674,8 +693,47 @@
                         count('n-aircraft', own ? own.in_firs : (region === 'australia' && !last.traffic.regions ? last.traffic.in_firs : '–'));
                     }
                     count('l-airspace', VIEWS[region].airspace);
+                    renderStats();
                     place();
                 }
+
+                // The region's controller figures over the last 30 days. Positions only: the API never
+                // says who.
+                function duration(minutes) {
+                    return minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h ' + String(minutes % 60).padStart(2, '0') + 'm';
+                }
+                function day(iso) {
+                    return new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+                }
+                function renderStats() {
+                    const own = last.stats && last.stats.regions && last.stats.regions[region];
+                    if (last.stats) count('s-days', last.stats.days);
+                    const hours = own ? own.hours : null;
+                    count('s-hours', hours === null ? '–' : hours.toLocaleString('en-AU', { maximumFractionDigits: 1 }) + ' h');
+                    count('s-connections', own ? own.connections + (own.connections === 1 ? ' connection' : ' connections') : '');
+                    const list = el('s-top');
+                    const top = own ? own.top_positions : [];
+                    list.replaceChildren(...(top.length ? top : [null]).map(position => {
+                        const item = document.createElement('li');
+                        if (!position) { item.textContent = '–'; return item; }
+                        const hoursSpan = document.createElement('span');
+                        hoursSpan.textContent = position.hours.toLocaleString('en-AU', { maximumFractionDigits: 1 }) + ' h';
+                        item.append(position.callsign, hoursSpan);
+                        return item;
+                    }));
+                    count('s-longest', own && own.longest ? duration(own.longest.minutes) : '–');
+                    count('s-longest-at', own && own.longest ? own.longest.callsign + ' · ' + day(own.longest.logon_at) : '');
+                    count('s-tags', own && own.most_tags ? own.most_tags.tags : '–');
+                    count('s-tags-at', own && own.most_tags ? own.most_tags.callsign + ' · ' + day(own.most_tags.logon_at) : '');
+                }
+                function readStats() {
+                    if (document.hidden && last.stats) return;
+                    getJson('/api/v1/map/controller-stats')
+                        .then(stats => { last.stats = stats; renderStats(); })
+                        .catch(() => {});
+                }
+                readStats();
+                setInterval(readStats, 60000);
 
                 function readPilots() {
                     const asking = region;
