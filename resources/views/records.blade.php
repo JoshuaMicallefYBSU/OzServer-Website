@@ -109,6 +109,7 @@
                 <a href="/">Home</a>
                 <a href="/live-map">Live map</a>
                 <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin">GitHub</a>
+                @include('partials.ozsystems')
             </div>
         </footer>
 

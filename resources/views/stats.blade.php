@@ -367,6 +367,7 @@
                 <a href="/">Home</a>
                 <a href="/live-map">Live map</a>
                 <a href="/records">Records</a>
+                @include('partials.ozsystems')
             </div>
         </footer>
     </body>

@@ -139,13 +139,14 @@
             .legend .k-external { background: rgba(230, 190, 124, .2); box-shadow: inset 0 0 0 1px rgba(230, 190, 124, .7); }
             /* The region's controller figures over the last 30 days, under the live ones: positions,
                never people (the API's /map/controller-stats). */
-            .rail-stats { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 44px; padding-block: 16px 20px; border-top: 1px solid var(--night-rule); }
+            .rail-stats { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 36px; padding-block: 16px 20px; border-top: 1px solid var(--night-rule); }
             .stat { display: grid; gap: 5px; min-width: 0; }
             .stat-label { font-size: 12.5px; color: var(--ice-dim); letter-spacing: .01em; }
             .stat-period { align-self: center; font: 500 12px/1 var(--mono); color: var(--ice-dim); text-transform: uppercase; letter-spacing: .08em; }
             .stat b { font: 500 19px/1.1 var(--sans); letter-spacing: -.02em; color: var(--ice); font-variant-numeric: tabular-nums; }
             .stat small { font: 500 12.5px/1.2 var(--mono); color: var(--ice-dim); }
-            .stat ol { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font: 500 13.5px/1.3 var(--mono); color: var(--ice); }
+            .stat ol { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font: 500 13.5px/1.3 var(--mono); color: var(--ice); }
+            .stat ol li { display: flex; justify-content: space-between; gap: 14px; }
             .stat ol span { color: var(--ice-dim); margin-left: 6px; font-family: var(--sans); font-variant-numeric: tabular-nums; }
 
             .chip, .tip { position: absolute; left: 0; top: 0; font: 500 12.5px/1.35 var(--mono); white-space: nowrap; pointer-events: none; }
@@ -355,9 +356,11 @@
                 <div class="rail-stats wrap" id="rail-stats" aria-label="Controller figures for the last 30 days">
                     <span class="stat-period">Last <span id="s-days">30</span> days</span>
                     <div class="stat"><span class="stat-label">Hours controlled</span><b id="s-hours">&ndash;</b><small id="s-connections"></small></div>
+                    <div class="stat"><span class="stat-label">Tags controlled</span><b id="s-total-tags">&ndash;</b><small id="s-tag-rate"></small></div>
                     <div class="stat"><span class="stat-label">Most-worked positions</span><ol id="s-top"><li>&ndash;</li></ol></div>
                     <div class="stat"><span class="stat-label">Longest connection</span><b id="s-longest">&ndash;</b><small id="s-longest-at"></small></div>
                     <div class="stat"><span class="stat-label">Most tags in one connection</span><b id="s-tags">&ndash;</b><small id="s-tags-at"></small></div>
+                    <div class="stat"><span class="stat-label">On OzServer</span><b id="s-plugin">&ndash;</b><small>of hours with the plugin</small></div>
                 </div>
             </div>
             <div id="chips"></div>
@@ -462,6 +465,7 @@
                 <a href="/records">Records</a>
                 <a href="/how-to">How-to Guide</a>
                 <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Website">GitHub</a>
+                @include('partials.ozsystems')
                 <span class="note">For flight simulation only.</span>
             </div>
         </footer>
@@ -709,8 +713,10 @@
                     const own = last.stats && last.stats.regions && last.stats.regions[region];
                     if (last.stats) count('s-days', last.stats.days);
                     const hours = own ? own.hours : null;
-                    count('s-hours', hours === null ? '–' : hours.toLocaleString('en-AU', { maximumFractionDigits: 1 }) + ' h');
-                    count('s-connections', own ? own.connections + (own.connections === 1 ? ' connection' : ' connections') : '');
+                    count('s-hours', hours === null ? '–' : hours.toLocaleString('en-AU', { maximumFractionDigits: 1 }) + 'hrs');
+                    const people = own && typeof own.controllers === 'number'
+                        ? own.controllers + (own.controllers === 1 ? ' controller' : ' controllers') + ' over ' : '';
+                    count('s-connections', own ? people + own.connections + (own.connections === 1 ? ' connection' : ' connections') : '');
                     const list = el('s-top');
                     const top = own ? own.top_positions : [];
                     list.replaceChildren(...(top.length ? top : [null]).map(position => {
@@ -725,6 +731,10 @@
                     count('s-longest-at', own && own.longest ? own.longest.callsign + ' · ' + day(own.longest.logon_at) : '');
                     count('s-tags', own && own.most_tags ? own.most_tags.tags : '–');
                     count('s-tags-at', own && own.most_tags ? own.most_tags.callsign + ' · ' + day(own.most_tags.logon_at) : '');
+                    const tags = own && typeof own.tags === 'number' ? own.tags : null;
+                    count('s-total-tags', tags === null ? '–' : tags.toLocaleString('en-AU'));
+                    count('s-tag-rate', tags !== null && own.hours > 0 ? (tags / own.hours).toLocaleString('en-AU', { maximumFractionDigits: 1 }) + ' per hour' : '');
+                    count('s-plugin', own && own.plugin_percent !== null && own.plugin_percent !== undefined ? own.plugin_percent + '%' : '–');
                 }
                 function readStats() {
                     if (document.hidden && last.stats) return;
