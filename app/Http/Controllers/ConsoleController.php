@@ -14,9 +14,8 @@ use Illuminate\View\View;
 // The /console page, and the developer messages it sends to controllers' plugins.
 //
 // Each part needs an OzServer attribute, given to roles in OzSystems: "view console" to open it and
-// read everything, "send console messages" to send and withdraw messages, "edit division info" to
-// change division codes, and "view all event controllers" to list everyone who controlled during a
-// stretch of time, by name (All controllers). Checked here, on the server, on every request - an attribute taken away in
+// read everything, "send console messages" to send and withdraw messages, and "edit division info" to
+// change division codes. Checked here, on the server, on every request - an attribute taken away in
 // OzSystems closes that part at the next sync of the accounts. Messages go to the
 // OzServer API's /admin/messages routes with the API's CONSOLE_TOKEN, which only this server holds:
 // putting text into every controller's vatSys has to be gated by something the browser cannot read.
@@ -33,8 +32,6 @@ class ConsoleController extends Controller
 
     public const EDIT_DIVISIONS = 'edit division info';
 
-    public const VIEW_EVENT_CONTROLLERS = 'view all event controllers';
-
     private const REFUSED = 'You do not have permission to access the OzServer console.';
 
     /** Reached signed in (the route's auth middleware); anyone who may not view it is sent to the homepage. */
@@ -48,7 +45,6 @@ class ConsoleController extends Controller
             'messagingEnabled' => filled(config('services.ozserver_api.console_token')),
             'canSend' => $request->user()->can(self::SEND),
             'canEditDivisions' => $request->user()->can(self::EDIT_DIVISIONS),
-            'canViewEventControllers' => $request->user()->can(self::VIEW_EVENT_CONTROLLERS),
         ]);
     }
 
@@ -154,31 +150,6 @@ class ConsoleController extends Controller
         abort_unless(in_array($server, ['all', 'live', 'sb1', 'sb2'], true), 422, 'Unknown server.');
 
         return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/tas', ['server' => $server]));
-    }
-
-    // All controllers: everyone connected between two times, by name, with each of their connections
-    // (the API's routes/event-controllers.ts). Names and CIDs together, so it has an attribute of its own.
-    public function eventControllers(Request $request): JsonResponse
-    {
-        $this->ensureConsoleToken($request, self::VIEW_EVENT_CONTROLLERS);
-
-        $range = $request->validate([
-            'from' => ['required', 'string', 'max:40', 'date'],
-            'to' => ['required', 'string', 'max:40', 'date'],
-        ]);
-
-        return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/event-controllers', [
-            'from' => $range['from'],
-            'to' => $range['to'],
-        ]));
-    }
-
-    // Recent events, to pick a range from.
-    public function eventControllerEvents(Request $request): JsonResponse
-    {
-        $this->ensureConsoleToken($request, self::VIEW_EVENT_CONTROLLERS);
-
-        return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/event-controllers/events'));
     }
 
     // Divisions: each one's code, which its public stats are served under (api.ozserver.org/stats/{code}).

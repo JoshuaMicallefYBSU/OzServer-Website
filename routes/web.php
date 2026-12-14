@@ -25,6 +25,9 @@ Route::get('/records', [RecordsController::class, 'index'])->middleware('visit:r
 // Every event counts as the one page: a browser's first in an hour is its visit, whichever it opens.
 Route::get('/records/{event}', [RecordsController::class, 'show'])
     ->where('event', '[a-z0-9-]{1,160}')->middleware('visit:event-review');
+// Everyone who controlled during an event, for those with "view all event controllers" (RecordsController).
+Route::get('/records/{event}/controllers', [RecordsController::class, 'controllers'])
+    ->where('event', '[a-z0-9-]{1,160}')->middleware('throttle:30,1,event-controllers');
 
 // The signed-in controller's own connections and hours, as the OzServer API recorded them. Nobody
 // else's: the API is asked for their CID only (StatsController).
@@ -60,8 +63,6 @@ Route::prefix('/console/api')->middleware('throttle:60,1,console-api')->group(fu
     // Each division's code, for its public stats at api.ozserver.org/stats/{code}.
     // Every tracked flight's TAS check, read by the TAS section every 15 seconds.
     Route::get('/tas', [ConsoleController::class, 'tas']);
-    Route::get('/event-controllers', [ConsoleController::class, 'eventControllers']);
-    Route::get('/event-controllers/events', [ConsoleController::class, 'eventControllerEvents']);
     Route::get('/divisions', [ConsoleController::class, 'divisions']);
     Route::put('/divisions/{region}', [ConsoleController::class, 'updateDivision'])->where('region', '[a-z-]{1,40}');
     // Each division's keys for its controllers' own figures: made and revoked with "edit division info".

@@ -262,6 +262,21 @@
             .oz-message { top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; padding: 22px 26px; max-width: 420px; text-align: center; line-height: 1.5; }
             .oz-message[hidden] { display: none; }
             .oz-message a { color: var(--accent); }
+            /* All ATC: every controller of the event, by name, with each connection's times. */
+            .oz-evc-range { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; margin-bottom: 6px; }
+            .oz-evc-range label { display: grid; gap: 2px; color: var(--faint); font-size: 11px; }
+            .oz-evc-range .oz-search { margin: 0; font-family: var(--mono); color-scheme: dark; }
+            .oz-evc-range .oz-btn { padding: 6px 8px; }
+            .oz-evc-summary { color: var(--muted); font-size: 11.5px; margin: 2px 4px 6px; }
+            .oz-evc { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+            .oz-evc .top { display: flex; align-items: baseline; gap: 6px; }
+            .oz-evc .nm { font-weight: 600; }
+            .oz-evc .cid { color: var(--faint); font-size: 11px; }
+            .oz-evc .dur { margin-left: auto; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+            .oz-evc .conn { display: flex; gap: 10px; width: 100%; background: none; border: 0; padding: 1px 0; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+            .oz-evc .conn:hover { color: var(--accent); }
+            .oz-evc .conn .cs { font-family: var(--mono); min-width: 104px; }
+            .oz-evc .conn .now { color: var(--good); }
             @media (max-width: 900px) {
                 .oz-player { left: 12px; bottom: calc(42% + 22px); gap: 8px; }
                 .oz-review .oz-detail { max-height: 34%; }
@@ -293,6 +308,9 @@
                 <button data-tab="sectors">Sectors</button>
                 <button class="oz-live-only" data-tab="requests">Requests<span class="oz-badge warn" id="oz-req-badge" hidden></span></button>
                 <button data-tab="flights">Flights</button>
+                @if (isset($review) && ($canViewEventControllers ?? false))
+                    <button data-tab="allatc" title="Every controller connected during the event">All ATC</button>
+                @endif
                 <button class="oz-live-only" data-tab="activity">Activity<span class="oz-badge accent" id="oz-feed-badge" hidden></span></button>
             </nav>
             <div class="oz-tab-body" data-body="controllers" id="oz-controllers"></div>
@@ -306,6 +324,18 @@
                 <div id="oz-flights"></div>
             </div>
             <div class="oz-tab-body" data-body="activity" id="oz-activity" hidden></div>
+            @if (isset($review) && ($canViewEventControllers ?? false))
+                <div class="oz-tab-body" data-body="allatc" hidden>
+                    <div class="oz-evc-range">
+                        <label>Connected from (UTC)<input type="time" class="oz-search" id="evc-from"></label>
+                        <label>to (UTC)<input type="time" class="oz-search" id="evc-to"></label>
+                        <button type="button" class="oz-btn" id="evc-reset" title="The whole event">All</button>
+                    </div>
+                    <input class="oz-search" id="evc-search" placeholder="Filter (name, CID, callsign)…">
+                    <div class="oz-evc-summary" id="evc-summary"></div>
+                    <div id="evc-list"><div class="oz-empty">Loading…</div></div>
+                </div>
+            @endif
 
             <div class="oz-filters" id="oz-filters">
                 <div class="oz-filter-row"><span>Online</span><div data-filter-group="online"></div></div>
@@ -2496,6 +2526,7 @@
                 }
                 message.hidden = true;
                 document.getElementById('oz-player').hidden = false;
+                setUpEventControllers();
                 renderSpan();
 
                 // Where a shared link says (?t=), or the start of the event.
@@ -2541,6 +2572,97 @@
                 renderAll();
                 if (routesWanted()) refreshRoutes();
                 if (state.selection) flyToSelection(); else fitToRegions({ duration: 0 });
+            }
+
+            // ---------------- All ATC (event review, "view all event controllers" only) ----------------
+            //
+            // Everyone who connected during the event, by name where VATSIM gave one, each connection
+            // on a line: from this site's /records/{event}/controllers, which asks the API for it. The
+            // times filter by connection: a controller is listed with each connection that overlaps
+            // them. A connection's line plays the recording from when it began.
+            const evc = { controllers: null, loading: false, loadedAt: 0 };
+            const evcClock = (iso) => { const t = new Date(iso).toISOString(); return t.slice(11, 13) + t.slice(14, 16); };
+            const evcDuration = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`;
+
+            // The time inputs hold a time of day: the first such moment from the start of the
+            // recording window, so an event over midnight UTC reads as it should.
+            function evcMoment(value, after) {
+                if (!/^\d\d:\d\d$/.test(value)) return null;
+                const base = new Date(after);
+                const at = Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate(), Number(value.slice(0, 2)), Number(value.slice(3, 5)));
+                return at < after ? at + 86_400_000 : at;
+            }
+            function evcRange() {
+                const start = new Date(review.event.window_from).getTime();
+                const from = evcMoment(document.getElementById('evc-from').value, start) ?? start;
+                const to = evcMoment(document.getElementById('evc-to').value, from) ?? new Date(review.event.window_to).getTime();
+                return { from, to: to <= from ? to + 86_400_000 : to };
+            }
+            function evcResetRange() {
+                document.getElementById('evc-from').value = isoTime(review.event.start_time).slice(11, 16);
+                document.getElementById('evc-to').value = isoTime(review.event.end_time).slice(11, 16);
+            }
+
+            async function loadEventControllers() {
+                if (evc.loading) return;
+                // Read once, and again a minute on while the event is still being recorded.
+                if (evc.controllers && (review.event.status !== 'recording' || Date.now() - evc.loadedAt < 60_000)) { renderEventControllers(); return; }
+                evc.loading = true;
+                try {
+                    const response = await fetch(`/records/${encodeURIComponent(REVIEW_ID)}/controllers`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    const body = await response.json().catch(() => null);
+                    if (!response.ok || !Array.isArray(body?.controllers)) throw new Error(body?.message || `HTTP ${response.status}`);
+                    evc.controllers = body.controllers;
+                    evc.loadedAt = Date.now();
+                    renderEventControllers();
+                } catch (error) {
+                    console.warn(error);
+                    document.getElementById('evc-summary').textContent = '';
+                    document.getElementById('evc-list').innerHTML = `<div class="oz-empty">The controllers could not be read: ${esc(error.message)}</div>`;
+                } finally {
+                    evc.loading = false;
+                }
+            }
+
+            function renderEventControllers() {
+                if (!evc.controllers) return;
+                const { from, to } = evcRange();
+                const words = document.getElementById('evc-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                const shown = evc.controllers.map((c) => {
+                    const connections = c.connections.filter((x) => Date.parse(x.from) < to && Date.parse(x.to) >= from);
+                    const minutes = connections.reduce((total, x) =>
+                        total + Math.max(0, Math.round((Math.min(Date.parse(x.to), to) - Math.max(Date.parse(x.from), from)) / 60_000)), 0);
+                    return { ...c, connections, minutes };
+                }).filter((c) => c.connections.length && words.every((word) =>
+                    String(c.cid).includes(word) || (c.name ?? '').toLowerCase().includes(word)
+                    || c.connections.some((x) => x.callsign.toLowerCase().includes(word))));
+                const connections = shown.reduce((total, c) => total + c.connections.length, 0);
+                document.getElementById('evc-summary').textContent =
+                    `${shown.length} controller${shown.length === 1 ? '' : 's'}, ${connections} connection${connections === 1 ? '' : 's'}, ${evcClock(from)}–${evcClock(to)}z`;
+                document.getElementById('evc-list').innerHTML = shown.length ? shown.map((c) => `
+                    <div class="oz-evc">
+                        <div class="top"><span class="nm">${esc(c.name || `CID ${c.cid}`)}</span>${c.name ? `<span class="cid">${esc(c.cid)}</span>` : ''}
+                            <span class="dur" title="Time connected within the times above">${esc(evcDuration(c.minutes))}</span></div>
+                        ${c.connections.map((x) => `
+                            <button type="button" class="conn" data-evc-at="${Date.parse(x.from)}" title="Play from ${esc(hhmm(x.from))}">
+                                <span class="cs">${esc(x.callsign)}</span>
+                                <span>${esc(evcClock(x.from))}–${x.online ? '<span class="now">now</span>' : esc(evcClock(x.to)) + 'z'}</span>
+                            </button>`).join('')}
+                    </div>`).join('') : '<div class="oz-empty">Nobody was connected then.</div>';
+            }
+
+            function setUpEventControllers() {
+                if (!document.getElementById('evc-list')) return;
+                evcResetRange();
+                document.getElementById('oz-tabs').addEventListener('click', (event) => {
+                    if (event.target.closest('[data-tab]')?.dataset.tab === 'allatc') loadEventControllers();
+                });
+                for (const id of ['evc-from', 'evc-to', 'evc-search']) document.getElementById(id).addEventListener('input', renderEventControllers);
+                document.getElementById('evc-reset').addEventListener('click', () => { evcResetRange(); renderEventControllers(); });
+                document.getElementById('evc-list').addEventListener('click', (event) => {
+                    const line = event.target.closest('[data-evc-at]');
+                    if (line) seekTo(Number(line.dataset.evcAt));
+                });
             }
 
             (async () => {
