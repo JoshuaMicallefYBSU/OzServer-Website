@@ -80,6 +80,8 @@
             .oz-tas.flagged .delta { color: var(--bad); }
             .oz-tas .flag { color: var(--bad); font-weight: 600; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
             .oz-tas .sub { color: var(--muted); font-variant-numeric: tabular-nums; }
+            .oz-tas .sub.rec { color: var(--text); }
+            .oz-tas .sub.rec b { font-size: 13.5px; }
             .oz-division { display: grid; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
             .oz-division .head { display: flex; align-items: baseline; gap: 8px; }
             .oz-division .row { display: flex; gap: 8px; }
@@ -1022,13 +1024,23 @@
                 monitoring: 'monitoring', waiting: 'waiting for its next waypoint',
                 level: 'not counted: more than 4,000 ft from RFL', vectored: 'not counted: vectored', off_route: 'not counted: off its route',
             };
-            // Seconds as +m:ss late or m:ss early.
+            // Seconds as "13s late" or "2m 05s early".
             const tasDelta = s => {
                 if (s === null || s === undefined) return '';
                 const a = Math.abs(s);
-                return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')} ${s >= 0 ? 'late' : 'early'}`;
+                const span = a < 60 ? `${a}s` : `${Math.floor(a / 60)}m ${String(a % 60).padStart(2, '0')}s`;
+                return `${span} ${s >= 0 ? 'late' : 'early'}`;
             };
             const fl = ft => (ft || ft === 0) ? 'FL' + String(Math.round(ft / 100)).padStart(3, '0') : '-';
+
+            // For a flight running early or late: the TAS that would have had vatSys's estimate right
+            // on the leg it is furthest out on (the API works it out, to the nearest 10 kt). Not shown
+            // under 30 s out, or when it rounds to what is filed.
+            function recommendation(f) {
+                if (!f.recommended_tas || f.delta_seconds === null || f.delta_seconds === undefined || Math.abs(f.delta_seconds) < 30) return '';
+                if (f.tas && Math.round(f.tas / 10) * 10 === f.recommended_tas) return '';
+                return `<div class="sub rec">Recommended TAS <b>${esc(f.recommended_tas)}</b>${f.tas ? ` (filed ${esc(f.tas)})` : ''}</div>`;
+            }
 
             function tasRow(f) {
                 const paused = !['monitoring', 'waiting'].includes(f.status);
@@ -1044,6 +1056,7 @@
                             <span class="oz-badge srv-${esc(f.server)}">${esc(f.server)}</span>
                             <span class="delta">${esc(tasDelta(f.delta_seconds))}</span>
                         </div>
+                        ${recommendation(f)}
                         <div class="sub">Last: ${last}</div>
                         <div class="sub">${ahead}</div>
                         <div class="sub">${esc(f.tracked_by)} · ${esc(fl(f.altitude))} / RFL ${esc(fl(f.rfl))} · TAS ${esc(f.tas ?? '-')} GS ${esc(f.ground_speed ?? '-')} · ${esc(TAS_STATUS[f.status] || f.status)}</div>
