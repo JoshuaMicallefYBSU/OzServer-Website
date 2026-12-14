@@ -358,8 +358,8 @@
                     <div class="stat"><span class="stat-label">Hours controlled</span><b id="s-hours">&ndash;</b><small id="s-connections"></small></div>
                     <div class="stat"><span class="stat-label">By position type</span><ol id="s-types"><li>&ndash;</li></ol></div>
                     <div class="stat"><span class="stat-label">Most-worked positions</span><ol id="s-top"><li>&ndash;</li></ol></div>
-                    <div class="stat"><span class="stat-label">Longest connection</span><b id="s-longest">&ndash;</b><small id="s-longest-at"></small></div>
-                    <div class="stat"><span class="stat-label">Most tags in one connection</span><b id="s-tags">&ndash;</b><small id="s-tags-at"></small></div>
+                    <div class="stat"><span class="stat-label">Longest connection</span><b id="s-longest">&ndash;</b><small id="s-longest-at"></small><small id="s-longest-who"></small></div>
+                    <div class="stat" title="Every tag the controller held for a minute or more over the whole connection, each counted once - not how many they held at one time"><span class="stat-label">Most tags over one session</span><b id="s-tags">&ndash;</b><small id="s-tags-at"></small><small id="s-tags-who"></small></div>
                 </div>
             </div>
             <div id="chips"></div>
@@ -700,8 +700,8 @@
                     place();
                 }
 
-                // The region's controller figures over the last 30 days. Positions only: the API never
-                // says who.
+                // The region's controller figures over the last 30 days. Positions only, but for the
+                // longest connection's and the most tags', named by first name and CID.
                 function duration(minutes) {
                     return minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h ' + String(minutes % 60).padStart(2, '0') + 'm';
                 }
@@ -728,8 +728,13 @@
                     }));
                     count('s-longest', own && own.longest ? duration(own.longest.minutes) : '–');
                     count('s-longest-at', own && own.longest ? own.longest.callsign + ' · ' + day(own.longest.logon_at) : '');
-                    count('s-tags', own && own.most_tags ? own.most_tags.tags : '–');
+                    // Tags over the whole connection, not held at once: said with the number.
+                    count('s-tags', own && own.most_tags ? own.most_tags.tags + (own.most_tags.tags === 1 ? ' tag controlled' : ' tags controlled') : '–');
                     count('s-tags-at', own && own.most_tags ? own.most_tags.callsign + ' · ' + day(own.most_tags.logon_at) : '');
+                    // The record holders: first name as VATSIM gave it (once OzServer has saved it), and CID.
+                    const who = (holder) => holder && holder.cid ? [holder.first_name, holder.cid].filter(Boolean).join(' · ') : '';
+                    count('s-longest-who', who(own && own.longest));
+                    count('s-tags-who', who(own && own.most_tags));
                     // ADC (DEL, GND, TWR), TCU (APP, DEP) and ENR (CTR, FSS, FMP).
                     const types = [['ADC', 'DEL, GND, TWR'], ['TCU', 'APP, DEP'], ['ENR', 'CTR, FSS, FMP']];
                     el('s-types').replaceChildren(...types.map(([type, positions]) => {
