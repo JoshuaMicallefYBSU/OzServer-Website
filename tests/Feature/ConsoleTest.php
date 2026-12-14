@@ -367,4 +367,39 @@ class ConsoleTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
             && $request->url() === 'https://api.example.test/api/v1/admin/divisions/australia/tokens/4');
     }
+    public function test_the_tas_checks_need_view_console(): void
+    {
+        Http::fake();
+
+        $this->getJson('/console/api/tas')->assertStatus(401);
+        $this->actingAs($this->member('send console messages'))->getJson('/console/api/tas')->assertForbidden();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_the_tas_checks_are_read_from_the_api_for_the_server_shown(): void
+    {
+        Http::fake(['api.example.test/*' => Http::response(['flag_seconds' => 120, 'flights' => [
+            ['callsign' => 'ANZ2', 'server' => 'live', 'flagged' => true, 'delta_seconds' => 180, 'status' => 'monitoring'],
+        ]])]);
+
+        $this->actingAs($this->member('view console'))->getJson('/console/api/tas?server=live')
+            ->assertOk()
+            ->assertJsonPath('flights.0.callsign', 'ANZ2')
+            ->assertJsonPath('flights.0.flagged', true);
+        $this->actingAs($this->member('view console'))->getJson('/console/api/tas?server=moon')->assertStatus(422);
+
+        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://api.example.test/api/v1/admin/tas?')
+            && $request['server'] === 'live'
+            && $request->hasHeader('Authorization', 'Bearer console-token-0123456789abcdef'));
+    }
+
+    public function test_the_console_has_a_tas_section(): void
+    {
+        Http::fake(['api.example.test/*' => Http::response([])]);
+
+        $this->actingAs($this->member('view console'))->get('/console')
+            ->assertOk()
+            ->assertSee('data-tab="tas"', false);
+    }
 }

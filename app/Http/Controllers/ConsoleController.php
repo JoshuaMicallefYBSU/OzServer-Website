@@ -141,6 +141,17 @@ class ConsoleController extends Controller
         abort_unless($request->user()->can($attribute), 403, 'You do not have permission to do that in the OzServer console.');
     }
 
+    // TAS: every tracked flight's TAS check, as the plugins report them (the API's routes/tas.ts).
+    public function tas(Request $request): JsonResponse
+    {
+        $this->ensureConsoleToken($request, self::VIEW);
+
+        $server = (string) $request->query('server', 'all');
+        abort_unless(in_array($server, ['all', 'live', 'sb1', 'sb2'], true), 422, 'Unknown server.');
+
+        return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/tas', ['server' => $server]));
+    }
+
     // Divisions: each one's code, which its public stats are served under (api.ozserver.org/stats/{code}).
     public function divisions(Request $request): JsonResponse
     {

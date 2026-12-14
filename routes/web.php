@@ -58,6 +58,8 @@ Route::prefix('/console/api')->middleware('throttle:60,1,console-api')->group(fu
     Route::post('/messages/{id}/withdraw', [ConsoleController::class, 'withdraw'])->where('id', '[0-9]{1,15}');
     Route::get('/clients', [ConsoleController::class, 'clients']);
     // Each division's code, for its public stats at api.ozserver.org/stats/{code}.
+    // Every tracked flight's TAS check, read by the TAS section every 15 seconds.
+    Route::get('/tas', [ConsoleController::class, 'tas']);
     Route::get('/divisions', [ConsoleController::class, 'divisions']);
     Route::put('/divisions/{region}', [ConsoleController::class, 'updateDivision'])->where('region', '[a-z-]{1,40}');
     // Each division's keys for its controllers' own figures: made and revoked with "edit division info".

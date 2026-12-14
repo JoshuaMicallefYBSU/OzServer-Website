@@ -70,6 +70,16 @@
                 display: inline-flex; align-items: center; gap: 4px; margin: 2px 3px 2px 0; padding: 1px 7px; border-radius: 999px;
                 border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04); font-family: var(--mono); font-size: 11px;
             }
+            .oz-tas-note { margin: 2px 2px 10px; }
+            .oz-tas { padding: 9px 10px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 6px; margin-bottom: 6px; display: grid; gap: 3px; font-size: 12.5px; }
+            .oz-tas.flagged { border-color: rgba(248, 113, 113, 0.55); border-left-color: var(--bad); background: rgba(248, 113, 113, 0.07); }
+            .oz-tas.paused { opacity: 0.6; }
+            .oz-tas .top { display: flex; align-items: baseline; gap: 8px; }
+            .oz-tas .cs { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 600; font-size: 13.5px; }
+            .oz-tas .delta { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+            .oz-tas.flagged .delta { color: var(--bad); }
+            .oz-tas .flag { color: var(--bad); font-weight: 600; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
+            .oz-tas .sub { color: var(--muted); font-variant-numeric: tabular-nums; }
             .oz-division { display: grid; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
             .oz-division .head { display: flex; align-items: baseline; gap: 8px; }
             .oz-division .row { display: flex; gap: 8px; }
@@ -308,6 +318,7 @@
                     <nav class="oz-tabs">
                         <button data-tab="details" class="active">Details</button>
                         <button data-tab="messages" @if (! $messagingEnabled) hidden @endif>Messages<span class="count" id="reply-count" title="New replies" hidden></span></button>
+                        <button data-tab="tas" @if (! $messagingEnabled) hidden @endif title="Tracked flights flying a different TAS from their flight plan">TAS<span class="count" id="tas-count" title="Out by more than 2 minutes" hidden></span></button>
                         <button data-tab="divisions" @if (! $messagingEnabled) hidden @endif>Divisions</button>
                     </nav>
                     <div class="oz-tab-body oz-detail" data-body="details" id="details"></div>
@@ -361,6 +372,10 @@
                         </form>
                         <div class="oz-section-title" style="margin-top:18px">Sent - last 7 days</div>
                         <div id="sent"><div class="oz-empty">Loading…</div></div>
+                    </div>
+                    <div class="oz-tab-body" data-body="tas" hidden>
+                        <div class="oz-hint oz-tas-note">Every flight a plugin user is tracking. Each leg between waypoints is timed against vatSys's estimate from the filed TAS, while the aircraft is within 4,000 ft of its RFL, on its route and not vectored. Out by more than <b>2 minutes</b>, early or late, are listed first.</div>
+                        <div id="tas"><div class="oz-empty">Loading…</div></div>
                     </div>
                     <div class="oz-tab-body" data-body="divisions" hidden>
                         <div class="oz-hint">Each division's stats are public at <b>api.ozserver.org/stats/{code}</b>.@if ($canEditDivisions) A new code takes effect at once, and the old address stops working.@else You can see the codes, but not change them.@endif</div>
@@ -996,8 +1011,62 @@
                 for (const body of document.querySelectorAll('.oz-right [data-body]')) body.hidden = body.dataset.body !== name;
                 if (name === 'messages' && onMessagesShown) onMessagesShown();
                 if (name === 'divisions') loadDivisions();
+                if (name === 'tas') loadTas();
             }
             for (const b of document.querySelectorAll('.oz-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+
+            // ---------------------------------------------------------------------------------
+            // TAS: every tracked flight's TAS check (the plugin's TasMonitor), flagged ones first.
+            // ---------------------------------------------------------------------------------
+            const TAS_STATUS = {
+                monitoring: 'monitoring', waiting: 'waiting for its next waypoint',
+                level: 'not counted: more than 4,000 ft from RFL', vectored: 'not counted: vectored', off_route: 'not counted: off its route',
+            };
+            // Seconds as +m:ss late or m:ss early.
+            const tasDelta = s => {
+                if (s === null || s === undefined) return '';
+                const a = Math.abs(s);
+                return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')} ${s >= 0 ? 'late' : 'early'}`;
+            };
+            const fl = ft => (ft || ft === 0) ? 'FL' + String(Math.round(ft / 100)).padStart(3, '0') : '-';
+
+            function tasRow(f) {
+                const paused = !['monitoring', 'waiting'].includes(f.status);
+                const last = f.last ? `${esc(f.last.waypoint)} ${esc(tasDelta(f.last.delta_seconds))} (ATO ${esc(hhmmss(f.last.ato).slice(0, 5))}z)` : 'no waypoint timed yet';
+                const ahead = f.waypoint
+                    ? `→ ${esc(f.waypoint)}${f.eto ? ' est ' + esc(hhmmss(f.eto).slice(0, 5)) + 'z' : ''}${f.projected_delta_seconds !== null && f.projected_delta_seconds !== undefined && f.status === 'monitoring' ? ', heading ' + esc(tasDelta(f.projected_delta_seconds)) : ''}`
+                    : '';
+                return `
+                    <div class="oz-tas ${f.flagged ? 'flagged' : ''} ${paused ? 'paused' : ''}">
+                        <div class="top">
+                            <span class="cs">${esc(f.callsign)}</span>
+                            ${f.flagged ? '<span class="flag">Check TAS</span>' : ''}
+                            <span class="oz-badge srv-${esc(f.server)}">${esc(f.server)}</span>
+                            <span class="delta">${esc(tasDelta(f.delta_seconds))}</span>
+                        </div>
+                        <div class="sub">Last: ${last}</div>
+                        <div class="sub">${ahead}</div>
+                        <div class="sub">${esc(f.tracked_by)} · ${esc(fl(f.altitude))} / RFL ${esc(fl(f.rfl))} · TAS ${esc(f.tas ?? '-')} GS ${esc(f.ground_speed ?? '-')} · ${esc(TAS_STATUS[f.status] || f.status)}</div>
+                    </div>`;
+            }
+
+            async function loadTas() {
+                const r = await consoleFetch(`/console/api/tas?server=${encodeURIComponent(state.server)}`);
+                const root = document.getElementById('tas');
+                const count = document.getElementById('tas-count');
+                if (!r.ok || !Array.isArray(r.body?.flights)) {
+                    root.innerHTML = `<div class="oz-empty">${esc(r.body?.message || 'The TAS checks could not be read.')}</div>`;
+                    return;
+                }
+                const flights = r.body.flights;
+                const flagged = flights.filter(f => f.flagged).length;
+                count.textContent = flagged;
+                count.hidden = flagged === 0;
+                root.innerHTML = flights.length ? flights.map(tasRow).join('') : '<div class="oz-empty">No tracked flights are being checked.</div>';
+            }
+
+            // Kept current, so the count on the tab shows while another tab is open.
+            if (MESSAGING_ENABLED) { loadTas(); setInterval(() => { if (!document.hidden) loadTas(); }, 15000); }
 
             // ---------------------------------------------------------------------------------
             // Divisions: the code each division's public stats are served under.
@@ -1362,6 +1431,7 @@
                     state.server = e.target.value;
                     state.ops = {};
                     setMap(); backfill(); refreshState();
+                    if (MESSAGING_ENABLED) loadTas();
                 });
                 document.getElementById('window').addEventListener('change', backfill);
                 document.getElementById('search').addEventListener('input', e => { state.search = e.target.value.trim().toLowerCase(); renderFeed(); });
