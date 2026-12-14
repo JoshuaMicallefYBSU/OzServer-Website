@@ -144,6 +144,24 @@
             .oz-ctl .right .errs { color: var(--bad); }
             .oz-left-foot { border-top: 1px solid var(--line); padding: 8px 10px; color: var(--faint); font-size: 11.5px; display: flex; gap: 10px; flex-wrap: wrap; }
             .oz-left-foot span { display: inline-flex; align-items: center; gap: 4px; }
+            /* Left-hand tabs: Connected, and All controllers for those who may see it. */
+            .oz-ltabs { display: flex; border-bottom: 1px solid var(--line); }
+            .oz-ltabs button { flex: 1; background: none; border: 0; padding: 10px 4px; cursor: pointer; color: var(--muted); font-size: 12.5px; font-weight: 500; border-bottom: 2px solid transparent; }
+            .oz-ltabs button.active { color: var(--text); border-bottom-color: var(--text); }
+            .oz-lbody { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+            .oz-lbody[hidden] { display: none; }
+            .oz-evc-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+            .oz-evc-range label { display: grid; gap: 2px; color: var(--faint); font-size: 11px; }
+            .oz-evc-range .oz-input { width: 100%; min-width: 0; font-size: 11.5px; padding-left: 4px; padding-right: 2px; }
+            .oz-evc-summary { color: var(--muted); font-size: 11.5px; margin: 6px 2px 2px; min-height: 15px; }
+            .oz-evc { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+            .oz-evc .top { display: flex; align-items: baseline; gap: 6px; }
+            .oz-evc .nm { font-weight: 600; font-size: 13px; }
+            .oz-evc .dur { margin-left: auto; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+            .oz-evc .who { color: var(--faint); font-size: 11px; margin-bottom: 2px; }
+            .oz-evc .conn { display: flex; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+            .oz-evc .conn .cs { font-family: var(--mono); min-width: 96px; }
+            .oz-evc .conn .now { color: var(--good, #4ade80); }
 
             /* ---------- map ---------- */
             .oz-mapwrap { display: flex; flex-direction: column; overflow: hidden; }
@@ -272,6 +290,13 @@
 
             <div class="oz-body">
                 <aside class="oz-panel oz-left">
+                    @if ($canViewEventControllers && $messagingEnabled)
+                        <nav class="oz-ltabs">
+                            <button data-ltab="connected" class="active">Connected</button>
+                            <button data-ltab="all" title="Everyone who controlled during an event or a stretch of time">All controllers</button>
+                        </nav>
+                    @endif
+                    <div class="oz-lbody" data-lbody="connected">
                     <div class="oz-left-head">
                         <div class="oz-section-title" style="margin-top:2px">Connected controllers</div>
                         <input class="oz-input" id="ctl-search" placeholder="Filter callsigns…">
@@ -283,6 +308,20 @@
                         <span><i class="oz-dot off"></i>Seen in logs only</span>
                         <span><i class="oz-dot ext"></i>No plugin</span>
                     </div>
+                    </div>
+                    @if ($canViewEventControllers && $messagingEnabled)
+                        <div class="oz-lbody" data-lbody="all" hidden>
+                            <div class="oz-left-head">
+                                <select class="oz-input" id="evc-event" aria-label="Event"><option value="">Choose an event…</option></select>
+                                <div class="oz-evc-range">
+                                    <label>From (UTC)<input type="datetime-local" class="oz-input" id="evc-from"></label>
+                                    <label>To (UTC)<input type="datetime-local" class="oz-input" id="evc-to"></label>
+                                </div>
+                                <div class="oz-evc-summary" id="evc-summary"></div>
+                            </div>
+                            <div class="oz-list" id="evc-list"><div class="oz-empty">Choose an event, or a time range.</div></div>
+                        </div>
+                    @endif
                 </aside>
 
                 <section class="oz-center" id="center">
@@ -393,6 +432,7 @@
             // What this person may do besides look (their OzServer attributes). The server checks again.
             const CAN_SEND = @json($canSend);
             const CAN_EDIT_DIVISIONS = @json($canEditDivisions);
+            const CAN_VIEW_EVENT_CONTROLLERS = @json($canViewEventControllers && $messagingEnabled);
             const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
             const SERVERS = ['live', 'sb1', 'sb2'];
 
@@ -1016,6 +1056,95 @@
                 if (name === 'tas') loadTas();
             }
             for (const b of document.querySelectorAll('.oz-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+
+            // ---------------------------------------------------------------------------------
+            // All controllers (left-hand tab): everyone connected between two times, by name, each
+            // connection on a line. Recorded connections only, from 8 Dec 2026.
+            // ---------------------------------------------------------------------------------
+            const evc = { events: [], loaded: false, timer: null, seq: 0 };
+            // datetime-local inputs hold the time with no zone: they are read and written as UTC.
+            const toZInput = date => new Date(date).toISOString().slice(0, 16);
+            const fromZInput = value => value ? new Date(value + ':00Z') : null;
+            const hhmm = date => date.toISOString().slice(11, 13) + date.toISOString().slice(14, 16);
+            const evcSpan = (c, showDay) => {
+                const from = new Date(c.logon_at), to = new Date(c.last_seen_at);
+                const day = d => showDay ? d.toISOString().slice(8, 10) + '/' : '';
+                return `${day(from)}${hhmm(from)}–${c.online ? '<span class="now">now</span>' : day(to) + hhmm(to) + 'z'}`;
+            };
+            const evcDuration = minutes => minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`;
+
+            function showLeftTab(name) {
+                for (const b of document.querySelectorAll('.oz-ltabs button')) b.classList.toggle('active', b.dataset.ltab === name);
+                for (const body of document.querySelectorAll('.oz-left [data-lbody]')) body.hidden = body.dataset.lbody !== name;
+                if (name === 'all') openEventControllers();
+            }
+            for (const b of document.querySelectorAll('.oz-ltabs button')) b.addEventListener('click', () => showLeftTab(b.dataset.ltab));
+
+            async function openEventControllers() {
+                if (evc.loaded) return;
+                evc.loaded = true;
+                const r = await consoleFetch('/console/api/event-controllers/events');
+                evc.events = r.ok && Array.isArray(r.body?.events) ? r.body.events : [];
+                const select = document.getElementById('evc-event');
+                select.innerHTML = '<option value="">Choose an event…</option>' + evc.events.map((e, i) =>
+                    `<option value="${i}">${esc(e.name)} - ${esc(new Date(e.start_time).toISOString().slice(5, 10).replace('-', '/'))}</option>`).join('');
+                // The latest event that has begun; with none, the last 12 hours.
+                const latest = evc.events.findIndex(e => Date.parse(e.start_time) <= Date.now());
+                if (latest >= 0) { select.value = String(latest); useEvent(latest); }
+                else setEvcRange(new Date(Date.now() - 12 * 3_600_000), new Date());
+            }
+
+            function useEvent(index) {
+                const e = evc.events[index];
+                if (e) setEvcRange(new Date(e.start_time), new Date(e.end_time));
+            }
+
+            function setEvcRange(from, to) {
+                document.getElementById('evc-from').value = toZInput(from);
+                document.getElementById('evc-to').value = toZInput(to);
+                loadEventControllers();
+            }
+
+            async function loadEventControllers() {
+                const from = fromZInput(document.getElementById('evc-from').value);
+                const to = fromZInput(document.getElementById('evc-to').value);
+                const list = document.getElementById('evc-list');
+                const summary = document.getElementById('evc-summary');
+                if (!from || !to || Number.isNaN(+from) || Number.isNaN(+to) || to <= from) {
+                    summary.textContent = 'From must be before To.';
+                    return;
+                }
+                const seq = ++evc.seq;
+                summary.textContent = 'Loading…';
+                const r = await consoleFetch(`/console/api/event-controllers?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`);
+                if (seq !== evc.seq) return; // a newer range was asked for meanwhile
+                if (!r.ok || !Array.isArray(r.body?.controllers)) {
+                    summary.textContent = '';
+                    list.innerHTML = `<div class="oz-empty">${esc(r.body?.message || 'The controllers could not be read.')}</div>`;
+                    return;
+                }
+                const controllers = r.body.controllers;
+                const connections = controllers.reduce((n, c) => n + c.connections.length, 0);
+                const showDay = to - from > 24 * 3_600_000 || from.toISOString().slice(0, 10) !== new Date(+to - 1).toISOString().slice(0, 10);
+                summary.textContent = `${controllers.length} controller${controllers.length === 1 ? '' : 's'} over ${connections} connection${connections === 1 ? '' : 's'}`;
+                list.innerHTML = controllers.length ? controllers.map(c => `
+                    <div class="oz-evc">
+                        <div class="top"><span class="nm">${esc(c.name || `CID ${c.cid}`)}</span><span class="dur" title="Time controlled within the range">${esc(evcDuration(c.minutes))}</span></div>
+                        <div class="who">${esc(c.cid)}${c.division ? ' · ' + esc(c.division) : ''}</div>
+                        ${c.connections.map(x => `<div class="conn"><span class="cs">${esc(x.callsign)}</span><span>${evcSpan(x, showDay)}</span></div>`).join('')}
+                    </div>`).join('') : '<div class="oz-empty">Nobody was connected then.</div>';
+            }
+
+            if (CAN_VIEW_EVENT_CONTROLLERS) {
+                document.getElementById('evc-event').addEventListener('change', e => { if (e.target.value !== '') useEvent(Number(e.target.value)); });
+                for (const id of ['evc-from', 'evc-to']) {
+                    document.getElementById(id).addEventListener('change', () => {
+                        document.getElementById('evc-event').value = '';
+                        clearTimeout(evc.timer);
+                        evc.timer = setTimeout(loadEventControllers, 300);
+                    });
+                }
+            }
 
             // ---------------------------------------------------------------------------------
             // TAS: every tracked flight's TAS check (the plugin's TasMonitor), flagged ones first.
