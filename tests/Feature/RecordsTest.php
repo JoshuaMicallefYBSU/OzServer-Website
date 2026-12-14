@@ -103,4 +103,13 @@ class RecordsTest extends TestCase
             ->assertSee('const VIEWED = {};', false)
             ->assertSee('to see which events you have already watched');
     }
+
+    public function test_the_list_can_be_filtered_by_region_and_sorted(): void
+    {
+        $this->get('/records')
+            ->assertOk()
+            ->assertSee('id="regions"', false)
+            ->assertSee('<option value="oldest">Oldest first</option>', false)
+            ->assertSee('/api/v1/regions', false);
+    }
 }

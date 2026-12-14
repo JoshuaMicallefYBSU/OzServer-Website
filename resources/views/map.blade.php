@@ -648,6 +648,19 @@
             map.dragRotate.disable();
             map.touchZoomRotate.disableRotation();
             map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'bottom-right');
+            // Mapbox notices its container changing size by itself, but in Firefox not always after a
+            // window is resized: the canvas then stretches to the new size while the markers (aircraft,
+            // aerodromes, ATIS) are still placed for the old one, and drift off where they belong. Told
+            // here as well, once a frame at most.
+            let resizeQueued = false;
+            const resizeMap = () => {
+                if (resizeQueued) return;
+                resizeQueued = true;
+                requestAnimationFrame(() => { resizeQueued = false; map.resize(); });
+            };
+            window.addEventListener('resize', resizeMap);
+            window.visualViewport?.addEventListener('resize', resizeMap);
+            if ('ResizeObserver' in window) new ResizeObserver(resizeMap).observe(document.getElementById('map'));
             map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left');
             // Layer/style validation problems are reported here rather than thrown.
             map.on('error', (event) => console.warn('map', event.error?.message ?? event.error));
@@ -2579,7 +2592,8 @@
             // Everyone who connected during the event, by name where VATSIM gave one, each connection
             // on a line: from this site's /records/{event}/controllers, which asks the API for it. The
             // times filter by connection: a controller is listed with each connection that overlaps
-            // them. A connection's line plays the recording from when it began.
+            // them, and by region as the top bar's region buttons say: Australia alone switched on shows
+            // only Australian positions. A connection's line plays the recording from when it began.
             const evc = { controllers: null, loading: false, loadedAt: 0 };
             const evcClock = (iso) => { const t = new Date(iso).toISOString(); return t.slice(11, 13) + t.slice(14, 16); };
             const evcDuration = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`;
@@ -2629,7 +2643,7 @@
                 const { from, to } = evcRange();
                 const words = document.getElementById('evc-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
                 const shown = evc.controllers.map((c) => {
-                    const connections = c.connections.filter((x) => Date.parse(x.from) < to && Date.parse(x.to) >= from);
+                    const connections = c.connections.filter((x) => Date.parse(x.from) < to && Date.parse(x.to) >= from && regionOn(x.region));
                     const minutes = connections.reduce((total, x) =>
                         total + Math.max(0, Math.round((Math.min(Date.parse(x.to), to) - Math.max(Date.parse(x.from), from)) / 60_000)), 0);
                     return { ...c, connections, minutes };
@@ -2637,8 +2651,10 @@
                     String(c.cid).includes(word) || (c.name ?? '').toLowerCase().includes(word)
                     || c.connections.some((x) => x.callsign.toLowerCase().includes(word))));
                 const connections = shown.reduce((total, c) => total + c.connections.length, 0);
+                const regions = state.regionList.filter((r) => regionOn(r.value));
+                const where = regions.length === state.regionList.length ? '' : ` in ${regions.map((r) => r.label).join(' and ') || 'no region'}`;
                 document.getElementById('evc-summary').textContent =
-                    `${shown.length} controller${shown.length === 1 ? '' : 's'}, ${connections} connection${connections === 1 ? '' : 's'}, ${evcClock(from)}–${evcClock(to)}z`;
+                    `${shown.length} controller${shown.length === 1 ? '' : 's'}, ${connections} connection${connections === 1 ? '' : 's'}${where}, ${evcClock(from)}–${evcClock(to)}z`;
                 document.getElementById('evc-list').innerHTML = shown.length ? shown.map((c) => `
                     <div class="oz-evc">
                         <div class="top"><span class="nm">${esc(c.name || `CID ${c.cid}`)}</span>${c.name ? `<span class="cid">${esc(c.cid)}</span>` : ''}
@@ -2659,6 +2675,8 @@
                 });
                 for (const id of ['evc-from', 'evc-to', 'evc-search']) document.getElementById(id).addEventListener('input', renderEventControllers);
                 document.getElementById('evc-reset').addEventListener('click', () => { evcResetRange(); renderEventControllers(); });
+                // After the region buttons' own handler, so what they switched is what is shown.
+                regionsBar.addEventListener('click', (event) => { if (event.target.closest('[data-region]')) renderEventControllers(); });
                 document.getElementById('evc-list').addEventListener('click', (event) => {
                     const line = event.target.closest('[data-evc-at]');
                     if (line) seekTo(Number(line.dataset.evcAt));

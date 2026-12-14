@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Event records | OzServer</title>
         @include('partials.icons')
-        <meta name="description" content="VATPAC events recorded by OzServer: who controlled what, and where the traffic was, played back on a map.">
+        <meta name="description" content="VATSIM events in Australia, New Zealand and Mexico recorded by OzServer: who controlled what, and where the traffic was, played back on a map.">
         @include('partials.fonts')
         <style>
             /* The how-to guide's page: the night band across the top, then the list. */
@@ -55,6 +55,14 @@
             .oz-intro .oz-hint { margin-top: 10px; font-size: 15px; color: var(--ice-dim); }
             .oz-intro .oz-hint a { color: var(--ice); }
             .note { margin: 40px 0 0; color: var(--muted); }
+            .ev-region { margin: 2px 0 0; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+            /* Which events are listed, and in what order. */
+            .oz-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 32px; }
+            .oz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+            .oz-chips button { font: 500 14px/1 var(--sans); padding: 8px 13px; border-radius: 999px; border: 1px solid var(--rule); background: none; color: var(--muted); cursor: pointer; }
+            .oz-chips button:hover { color: var(--fg); }
+            .oz-chips button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+            .oz-filter select { margin-left: auto; font: 500 14px/1 var(--sans); padding: 7px 10px; border-radius: 8px; border: 1px solid var(--rule); background: var(--bg); color: var(--text); }
 
             footer { margin-top: 56px; border-top: 1px solid var(--rule); padding-block: 34px; font-size: 14px; color: var(--muted); }
             footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; }
@@ -91,13 +99,20 @@
         <div class="oz-intro">
             <div class="wrap">
                 <h1>Event records</h1>
-                <p>VATPAC events as OzServer saw them. Open one to play it back: who controlled which airspace, where the traffic was, and who it was with.</p>
+                <p>Events in Australia, New Zealand and Mexico as OzServer saw them. Open one to play it back: who controlled which airspace, where the traffic was, and who it was with.</p>
                 @unless ($signedIn)
                     <p class="oz-hint"><a href="/auth/sso/login">Log in</a> to see which events you have already watched.</p>
                 @endunless
             </div>
         </div>
 
+        <div class="wrap oz-filter">
+            <div class="oz-chips" id="regions" role="group" aria-label="Region"></div>
+            <select id="sort" aria-label="Order of past events">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+            </select>
+        </div>
         <main class="wrap" id="events" aria-live="polite"><p class="note">Loading events…</p></main>
 
         <footer>
@@ -157,6 +172,8 @@
                 }
                 const text = el('div');
                 text.append(el('h3', 'ev-name', event.name), el('p', 'ev-when', when(event)));
+                const regions = (event.regions ?? []).map((value) => REGIONS.find((r) => r.value === value)?.label ?? value);
+                if (regions.length) text.append(el('p', 'ev-region', regions.join(' · ')));
                 if (SIGNED_IN && watchable) {
                     const viewedAt = VIEWED[event.slug] ?? VIEWED[String(event.id)];
                     const date = viewedAt && new Date(viewedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -168,8 +185,78 @@
                 return item;
             }
 
+            // The regions an event can be in (the API's /regions), each event naming its own from the
+            // VATSIM divisions that organised it. Which one is shown, and the order of past events, are
+            // kept in the address (?region=new-zealand&sort=oldest) so a filtered list can be shared,
+            // and in this browser for next time.
+            let REGIONS = [
+                { value: 'australia', label: 'Australia' },
+                { value: 'new-zealand', label: 'New Zealand' },
+                { value: 'mexico', label: 'Mexico' },
+            ];
+            const params = new URLSearchParams(window.location.search);
+            const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+            const filter = {
+                region: params.get('region') ?? stored('oz-records-region') ?? '',
+                sort: params.get('sort') ?? stored('oz-records-sort') ?? 'newest',
+            };
+            let events = null;
+
+            function renderFilter() {
+                const chips = [{ value: '', label: 'All regions' }, ...REGIONS].map((r) => {
+                    const button = el('button', '', r.label);
+                    button.type = 'button';
+                    button.dataset.region = r.value;
+                    button.setAttribute('aria-pressed', String(filter.region === r.value));
+                    return button;
+                });
+                document.getElementById('regions').replaceChildren(...chips);
+                document.getElementById('sort').value = filter.sort === 'oldest' ? 'oldest' : 'newest';
+            }
+
+            function saveFilter() {
+                const url = new URL(window.location.href);
+                for (const [key, value, fallback] of [['region', filter.region, ''], ['sort', filter.sort, 'newest']]) {
+                    if (value === fallback) url.searchParams.delete(key); else url.searchParams.set(key, value);
+                    try { localStorage.setItem(`oz-records-${key}`, value); } catch { /* private browsing */ }
+                }
+                history.replaceState(null, '', url);
+            }
+
+            document.getElementById('regions').addEventListener('click', (event) => {
+                const button = event.target.closest('[data-region]');
+                if (!button) return;
+                filter.region = button.dataset.region;
+                saveFilter();
+                renderFilter();
+                render();
+            });
+            document.getElementById('sort').addEventListener('change', (event) => {
+                filter.sort = event.target.value;
+                saveFilter();
+                render();
+            });
+
+            function render() {
+                if (!events) return;
+                const label = REGIONS.find((r) => r.value === filter.region)?.label;
+                const shown = filter.region ? events.filter((e) => (e.regions ?? []).includes(filter.region)) : events;
+                const of = (...states) => shown.filter((e) => states.includes(e.status));
+                const past = of('recorded', 'missing');
+                const sections = [
+                    ['On now', of('recording')],
+                    ['Past events', filter.sort === 'oldest' ? past.reverse() : past],
+                    ['Coming up', of('upcoming').reverse()],
+                ].filter(([, list]) => list.length);
+                root.replaceChildren(...sections.flatMap(([title, list]) => [el('h2', '', title), ...list.map(row)]));
+                if (!sections.length) {
+                    root.append(el('p', 'note', label
+                        ? `No events in ${label} are listed yet. Each one is recorded as it happens and appears here.`
+                        : 'No events are listed yet. Each one is recorded as it happens and appears here.'));
+                }
+            }
+
             async function load() {
-                let events;
                 try {
                     const response = await fetch(apiBaseUrl + '/api/v1/records', { headers: { Accept: 'application/json' } });
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -180,15 +267,19 @@
                     if (!root.querySelector('.ev')) root.replaceChildren(el('p', 'note', 'The list of events could not be read. Reload the page to try again.'));
                     return;
                 }
-                const of = (...states) => events.filter((e) => states.includes(e.status));
-                const sections = [
-                    ['On now', of('recording')],
-                    ['Past events', of('recorded', 'missing')],
-                    ['Coming up', of('upcoming').reverse()],
-                ].filter(([, list]) => list.length);
-                root.replaceChildren(...sections.flatMap(([title, list]) => [el('h2', '', title), ...list.map(row)]));
-                if (!sections.length) root.append(el('p', 'note', 'No VATPAC events are listed yet. Each one is recorded as it happens and appears here.'));
+                render();
             }
+
+            renderFilter();
+            fetch(apiBaseUrl + '/api/v1/regions', { headers: { Accept: 'application/json' } })
+                .then((response) => response.ok ? response.json() : null)
+                .then((regions) => {
+                    if (!Array.isArray(regions) || !regions.length) return;
+                    REGIONS = regions;
+                    renderFilter();
+                    render();
+                })
+                .catch(() => {});
             load();
             setInterval(load, 60000);
         </script>
