@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Schedule;
 
 // The copy of OzSystems' accounts (App\Services\OzSystems\Members), as on OzBays. Where nothing runs the
 // scheduler, EnsureOzSystemsSession refreshes it after a page instead, once it is five minutes old.
-Schedule::command('ozsystems:sync')->everyFiveMinutes()->when(fn () => \App\Services\OzSystems\OzSystemsClient::connected());
+// At :04, :09, ...: each site syncs in its own minute (OzBays 1, OzPAX 2, OzServer 4), so OzSystems never gets all three at once
+Schedule::command('ozsystems:sync')->cron('4-59/5 * * * *')->withoutOverlapping()->when(fn () => \App\Services\OzSystems\OzSystemsClient::connected());
 
 // Nothing else scheduled here - OzServer-API owns all of this now, against its own
 // Postgres database: stale-row pruning and VATSIM live-data both run on an

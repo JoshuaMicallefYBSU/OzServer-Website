@@ -18,7 +18,7 @@ class RecordsTest extends TestCase
             'cid' => $cid,
             'active' => true,
             'name' => ['first' => 'Test', 'short' => 'Test M', 'full' => "Test M {$cid}"],
-            'roles' => ['Pilot'],
+            'roles' => ['VATSIM Member'],
             'attributes' => $attributes,
         ]);
     }
