@@ -122,8 +122,7 @@
                     <a href="/live-map">Live map</a>
                     <a href="/records">Records</a>
                     <a href="/how-to">How-to Guide</a>
-                    <a href="/my-stats" aria-current="page">My stats</a>
-                    <a href="/auth/logout">Log out</a>
+                    @include('partials.account-menu')
                 </nav>
             </div>
         </header>
