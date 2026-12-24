@@ -88,8 +88,7 @@
                     <a href="/records" aria-current="page">Records</a>
                     <a href="/how-to">How-to Guide</a>
                     @if ($signedIn)
-                        <a href="/my-stats">My stats</a>
-                        <a href="/auth/logout">Log out</a>
+                        @include('partials.account-menu')
                     @else
                         <a href="/auth/sso/login">Log in</a>
                     @endif

@@ -315,8 +315,7 @@
                             <a href="/how-to">How-to Guide</a>
                             <a href="#windows">In vatSys</a>
                             @auth
-                                <a href="/my-stats">My stats</a>
-                                <a href="/auth/logout">Log out</a>
+                                @include('partials.account-menu')
                             @else
                                 <a href="/auth/sso/login">Log in</a>
                             @endauth

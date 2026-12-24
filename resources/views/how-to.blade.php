@@ -176,8 +176,7 @@
                     <a href="/records">Records</a>
                     <a href="/how-to" aria-current="page">How-to Guide</a>
                     @auth
-                        <a href="/my-stats">My stats</a>
-                        <a href="/auth/logout">Log out</a>
+                        @include('partials.account-menu')
                     @else
                         <a href="/auth/sso/login">Log in</a>
                     @endauth

@@ -95,6 +95,20 @@ class RecordsTest extends TestCase
             ->assertSee('Log out');
     }
 
+    public function test_members_get_a_menu_with_their_ozsystems_profile_on_every_page(): void
+    {
+        config(['ozsystems.url' => 'https://ozsystems.example.test']);
+
+        foreach (['/', '/how-to', '/records'] as $page) {
+            $this->get($page)->assertOk()->assertDontSee('OzSystems Profile');
+        }
+        foreach (['/', '/how-to', '/records', '/my-stats'] as $page) {
+            $this->actingAs($this->member())->get($page)
+                ->assertOk()
+                ->assertSeeInOrder(['Test M', 'href="/my-stats"', '<a href="https://ozsystems.example.test/profile">OzSystems Profile</a>', 'href="/auth/logout"'], false);
+        }
+    }
+
     public function test_the_list_asks_someone_not_signed_in_to_log_in(): void
     {
         $this->get('/records')
