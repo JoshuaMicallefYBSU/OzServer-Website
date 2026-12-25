@@ -152,6 +152,16 @@ class ConsoleController extends Controller
         return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/tas', ['server' => $server]));
     }
 
+    // Traffic: requests and data for each API endpoint (the API's routes/traffic.ts).
+    public function traffic(Request $request): JsonResponse
+    {
+        $this->ensureConsoleToken($request, self::VIEW);
+
+        $data = $request->validate(['hours' => ['nullable', 'integer', 'min:1', 'max:2160']]);
+
+        return $this->forward(fn (PendingRequest $api) => $api->get('/api/v1/admin/traffic', ['hours' => (int) ($data['hours'] ?? 24)]));
+    }
+
     // Divisions: each one's code, which its public stats are served under (api.ozserver.org/stats/{code}).
     public function divisions(Request $request): JsonResponse
     {

@@ -394,6 +394,24 @@ class ConsoleTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer console-token-0123456789abcdef'));
     }
 
+    public function test_the_traffic_figures_need_only_view_console(): void
+    {
+        Http::fake(['api.example.test/*' => Http::response(['hours' => 168, 'since' => null, 'groups' => []])]);
+
+        $this->getJson('/console/api/traffic')->assertStatus(401);
+        $this->actingAs($this->member('send console messages'))->getJson('/console/api/traffic')->assertForbidden();
+        Http::assertNothingSent();
+
+        $viewer = $this->member('view console');
+        $this->actingAs($viewer)->getJson('/console/api/traffic?hours=168')->assertOk()->assertJsonPath('hours', 168);
+        $this->actingAs($viewer)->getJson('/console/api/traffic?hours=100000')->assertStatus(422);
+        $this->actingAs($viewer)->get('/console')->assertOk()->assertSee('data-tab="traffic"', false);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://api.example.test/api/v1/admin/traffic?hours=168'
+            && $request->hasHeader('Authorization', 'Bearer console-token-0123456789abcdef'));
+    }
+
     public function test_the_console_has_a_tas_section(): void
     {
         Http::fake(['api.example.test/*' => Http::response([])]);
