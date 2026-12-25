@@ -46,7 +46,7 @@ class ExampleTest extends TestCase
         // Who holds what is read by the page from the live feed, never baked in by the server.
         $this->get('/')->assertOk()
             ->assertSee('<path class="land" d="M', false)
-            ->assertSee('<g id="held"></g>', false)
+            ->assertSee('<g class="held-layer"></g>', false)
             ->assertSee('/api/v1/map/sectors?server=live', false);
     }
 

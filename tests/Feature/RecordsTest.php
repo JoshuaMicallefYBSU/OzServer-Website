@@ -109,6 +109,16 @@ class RecordsTest extends TestCase
         }
     }
 
+    public function test_the_console_is_in_the_nav_only_for_those_who_may_open_it(): void
+    {
+        Http::fake();
+
+        foreach (['/', '/records', '/how-to', '/my-stats'] as $page) {
+            $this->actingAs($this->member(1234567, 'view console'))->get($page)->assertOk()->assertSee('href="/console"', false);
+            $this->actingAs($this->member())->get($page)->assertOk()->assertDontSee('href="/console"', false);
+        }
+    }
+
     public function test_the_list_asks_someone_not_signed_in_to_log_in(): void
     {
         $this->get('/records')
