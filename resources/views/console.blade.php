@@ -82,6 +82,14 @@
             .oz-tas .sub { color: var(--muted); font-variant-numeric: tabular-nums; }
             .oz-tas .sub.rec { color: var(--text); }
             .oz-tas .sub.rec b { font-size: 13.5px; }
+            .oz-traffic-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+            .oz-traffic-bar .total { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+            .oz-traffic { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 16px; }
+            .oz-traffic th { padding: 5px 2px; font-weight: 600; text-align: left; border-bottom: 1px solid var(--line); }
+            .oz-traffic td { padding: 5px 2px; border-bottom: 1px solid var(--line); cursor: help; }
+            .oz-traffic .n { padding-left: 10px; text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+            .oz-traffic tr.head-row td { padding: 2px; border: 0; color: var(--muted); font-size: 11px; cursor: default; }
+            .oz-traffic tbody tr:hover td { background: rgba(255, 255, 255, 0.04); }
             .oz-division { display: grid; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
             .oz-division .head { display: flex; align-items: baseline; gap: 8px; }
             .oz-division .row { display: flex; gap: 8px; }
@@ -322,6 +330,7 @@
                         <button data-tab="messages" @if (! $messagingEnabled) hidden @endif>Messages<span class="count" id="reply-count" title="New replies" hidden></span></button>
                         <button data-tab="tas" @if (! $messagingEnabled) hidden @endif title="Tracked flights flying a different TAS from their flight plan">TAS<span class="count" id="tas-count" title="Out by more than 2 minutes" hidden></span></button>
                         <button data-tab="divisions" @if (! $messagingEnabled) hidden @endif>Divisions</button>
+                        <button data-tab="traffic" @if (! $messagingEnabled) hidden @endif title="How much each part of the OzServer API is used">Traffic</button>
                     </nav>
                     <div class="oz-tab-body oz-detail" data-body="details" id="details"></div>
                     <div class="oz-tab-body" data-body="messages" hidden>
@@ -382,6 +391,20 @@
                     <div class="oz-tab-body" data-body="divisions" hidden>
                         <div class="oz-hint">Each division's stats are public at <b>api.ozserver.org/stats/{code}</b>.@if ($canEditDivisions) A new code takes effect at once, and the old address stops working.@else You can see the codes, but not change them.@endif</div>
                         <div id="divisions"><div class="oz-empty">Loading…</div></div>
+                    </div>
+                    <div class="oz-tab-body" data-body="traffic" hidden>
+                        <div class="oz-hint">What the OzServer API is asked for, and how much data that moves, both ways. Hover over a line to see what it does. Every server and region together.</div>
+                        <div class="oz-traffic-bar">
+                            <select class="oz-input" id="traffic-hours" aria-label="Period">
+                                <option value="24" selected>Last 24 hours</option>
+                                <option value="168">Last 7 days</option>
+                                <option value="720">Last 30 days</option>
+                                <option value="2160">Last 90 days</option>
+                            </select>
+                            <span class="total" id="traffic-total"></span>
+                        </div>
+                        <div id="traffic"><div class="oz-empty">Loading…</div></div>
+                        <div class="oz-hint">Sizes are before compression, so less than this crosses the internet. What the API downloads from VATSIM is not included.</div>
                     </div>
                 </aside>
             </div>
@@ -1014,6 +1037,7 @@
                 if (name === 'messages' && onMessagesShown) onMessagesShown();
                 if (name === 'divisions') loadDivisions();
                 if (name === 'tas') loadTas();
+                if (name === 'traffic') loadTraffic();
             }
             for (const b of document.querySelectorAll('.oz-tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 
@@ -1080,6 +1104,56 @@
 
             // Kept current, so the count on the tab shows while another tab is open.
             if (MESSAGING_ENABLED) { loadTas(); setInterval(() => { if (!document.hidden) loadTas(); }, 15000); }
+
+            // ---------------------------------------------------------------------------------
+            // Traffic: how much each API endpoint is used, in the API's groups, the most data first.
+            // ---------------------------------------------------------------------------------
+            const dataSize = bytes => {
+                const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+                let n = bytes, unit = 0;
+                while (n >= 999.5 && unit < units.length - 1) { n /= 1000; unit++; }
+                return `${unit === 0 || n >= 99.95 ? Math.round(n) : n.toFixed(1)} ${units[unit]}`;
+            };
+            const count = n => Number(n).toLocaleString('en-AU');
+
+            function trafficRow(e) {
+                const about = `${e.description}\n\nReceived by the server: ${dataSize(e.bytes_in)}\nSent by the server: ${dataSize(e.bytes_out)}\n${e.endpoint}`;
+                return `<tr title="${esc(about)}"><td>${esc(e.label)}</td><td class="n">${esc(count(e.hits))}</td><td class="n">${esc(dataSize(e.bytes))}</td></tr>`;
+            }
+
+            function trafficGroup(g) {
+                return `
+                    <table class="oz-traffic">
+                        <thead>
+                            <tr class="head-row"><td></td><td class="n">Hits</td><td class="n">Data</td></tr>
+                            <tr title="${esc(g.description)}"><th>${esc(g.label)}</th><th class="n">${esc(count(g.hits))}</th><th class="n">${esc(dataSize(g.bytes))}</th></tr>
+                        </thead>
+                        <tbody>${g.endpoints.map(trafficRow).join('') || '<tr><td colspan="3" class="oz-empty">Nothing in this period.</td></tr>'}</tbody>
+                    </table>`;
+            }
+
+            async function loadTraffic() {
+                const hours = document.getElementById('traffic-hours').value;
+                const r = await consoleFetch(`/console/api/traffic?hours=${encodeURIComponent(hours)}`);
+                // Another period was chosen while this one was being read.
+                if (hours !== document.getElementById('traffic-hours').value) return;
+                const root = document.getElementById('traffic');
+                const total = document.getElementById('traffic-total');
+                if (!r.ok || !Array.isArray(r.body?.groups)) {
+                    total.textContent = '';
+                    root.innerHTML = `<div class="oz-empty">${esc(r.body?.message || 'The traffic figures could not be read.')}</div>`;
+                    return;
+                }
+                const groups = r.body.groups;
+                const sum = key => groups.reduce((n, g) => n + g[key], 0);
+                total.textContent = `${count(sum('hits'))} hits · ${dataSize(sum('bytes'))}`;
+                // Counting began part way through the period: said, so it is not read as a full one.
+                const since = r.body.since && Date.parse(r.body.since) > Date.now() - hours * 3600000
+                    ? `<div class="oz-hint" style="margin-top:8px">Counted since ${esc(stamp(r.body.since))}.</div>` : '';
+                root.innerHTML = since + groups.map(trafficGroup).join('');
+            }
+            document.getElementById('traffic-hours').addEventListener('change', loadTraffic);
+            setInterval(() => { if (!document.hidden && !document.querySelector('[data-body="traffic"]').hidden) loadTraffic(); }, 60000);
 
             // ---------------------------------------------------------------------------------
             // Divisions: the code each division's public stats are served under.
