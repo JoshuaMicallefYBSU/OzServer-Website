@@ -1,7 +1,14 @@
-{{-- The signed-in member's name, opening their own pages and Log out. Goes at the end of the top bar's links. --}}
+{{-- The signed-in member's name, opening their own pages and Log out. Goes at the end of the top bar's links.
+     Before it, the console, for those who may open it: in the bar, or on a narrow screen in the menu. --}}
+@can('view console')
+    <a class="console-link" href="/console">Console</a>
+@endcan
 <details class="account-menu">
     <summary><span>{{ auth()->user()->fullName('FL') ?? 'CID '.auth()->id() }}</span></summary>
     <div class="account-menu-list">
+        @can('view console')
+            <a class="console-item" href="/console">Console</a>
+        @endcan
         <a href="/my-stats" @if (request()->is('my-stats')) aria-current="page" @endif>My stats</a>
         <a href="{{ config('ozsystems.url') }}/profile">OzSystems Profile</a>
         <hr>
@@ -20,7 +27,12 @@
         .account-menu .account-menu-list a { padding: 8px 12px; border-radius: 8px; white-space: nowrap; }
         .account-menu .account-menu-list a:hover, .account-menu .account-menu-list a[aria-current] { background: rgba(238, 242, 251, .08); color: var(--ice); }
         .account-menu-list hr { width: calc(100% - 12px); margin: 4px 6px; border: 0; border-top: 1px solid rgba(238, 242, 251, .12); }
-        @media (max-width: 700px) { .account-menu > summary span { max-width: 84px; } }
+        .account-menu .console-item { display: none; }
+        @media (max-width: 700px) {
+            .account-menu > summary span { max-width: 84px; }
+            .console-link { display: none; }
+            .account-menu .console-item { display: block; }
+        }
     </style>
     <script>
         // Close the menu on a click outside it, or Escape
