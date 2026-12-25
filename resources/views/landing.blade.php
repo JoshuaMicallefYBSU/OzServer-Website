@@ -433,7 +433,7 @@
                     <p class="lede">You need vatSys with an Australian or Pacific profile. After that the plugin keeps itself up to date.</p>
                     <ol>
                         <li>Close vatSys.</li>
-                        <li><span>In the vatSys Launcher, open Plugins and choose <code>JoshuaMicallefYBSU/OzServer-Plugin</code>.</span></li>
+                        <li><span>In the vatSys Launcher, open Plugins and choose <code>OzSystems/OzServer-Plugin</code>.</span></li>
                         <li>Pick your profile and press Install.</li>
                         <li>Start vatSys and connect.</li>
                     </ol>
@@ -446,7 +446,7 @@
                         <div><dt>Works with</dt><dd>vatSys, Australia and Pacific profiles</dd></div>
                     </dl>
                     <div class="cta">
-                        <a class="btn btn-light" href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin/releases/latest">Download the zip</a>
+                        <a class="btn btn-light" href="https://github.com/OzSystems/OzServer-Plugin/releases/latest">Download the zip</a>
                         <a class="btn btn-ghost" href="/how-to">Read the How-to Guide</a>
                     </div>
                 </div>
@@ -462,7 +462,7 @@
                 <a href="/live-map">Live map</a>
                 <a href="/records">Records</a>
                 <a href="/how-to">How-to Guide</a>
-                <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Website">GitHub</a>
+                <a href="https://github.com/OzSystems/OzServer-Website">GitHub</a>
                 @include('partials.ozsystems')
                 <span class="note">For flight simulation only.</span>
             </div>

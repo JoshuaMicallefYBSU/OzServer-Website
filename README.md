@@ -42,8 +42,8 @@ OzServer is a server that every controller's vatSys client connects to via a com
 ## Architecture
 
 - **This repository** is the public website ([ozserver.org](https://ozserver.org)), a Laravel application with no domain data of its own: the homepage, the controller guide (`/how-to`), the live map (`/live-map`), the recorded VATPAC events (`/records`, each played back at `/records/{date}-{event-name}`) and the developers' console (`/console`). Everything they show is read from the OzServer API.
-- **[OzServer-API](https://github.com/JoshuaMicallefYBSU/OzServer-API)** — the authoritative server (Fastify, TypeScript, PostgreSQL) at `api.ozserver.org`. The plugin and the live map both talk to it directly.
-- **[OzServer-Plugin](https://github.com/JoshuaMicallefYBSU/OzServer-Plugin)** — the vatSys plugin each controller runs. It polls the API and re-reads on its Server-Sent Events signals.
+- **[OzServer-API](https://github.com/OzSystems/OzServer-API)** — the authoritative server (Fastify, TypeScript, PostgreSQL) at `api.ozserver.org`. The plugin and the live map both talk to it directly.
+- **[OzServer-Plugin](https://github.com/OzSystems/OzServer-Plugin)** — the vatSys plugin each controller runs. It polls the API and re-reads on its Server-Sent Events signals.
 
 ## Configuration
 
@@ -77,5 +77,5 @@ Then, in a separate terminal, run `npm run dev` to build front-end assets.
 ## Links
 
 - Website: [ozserver.org](https://ozserver.org)
-- API: [OzServer-API](https://github.com/JoshuaMicallefYBSU/OzServer-API)
-- vatSys client plugin: [OzServer-Plugin](https://github.com/JoshuaMicallefYBSU/OzServer-Plugin)
+- API: [OzServer-API](https://github.com/OzSystems/OzServer-API)
+- vatSys client plugin: [OzServer-Plugin](https://github.com/OzSystems/OzServer-Plugin)
