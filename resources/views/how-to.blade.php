@@ -254,12 +254,12 @@
                     <h3>With the vatSys Launcher (recommended)</h3>
                     <ol>
                         <li>Close vatSys.</li>
-                        <li>In the vatSys Launcher, open <b>Plugins</b>, choose <code>JoshuaMicallefYBSU/OzServer-Plugin</code>, pick your profile (not <b>All</b>) and press <b>Install</b>.</li>
+                        <li>In the vatSys Launcher, open <b>Plugins</b>, choose <code>OzSystems/OzServer-Plugin</code>, pick your profile (not <b>All</b>) and press <b>Install</b>.</li>
                         <li>Start vatSys.</li>
                     </ol>
                     <h3>By hand</h3>
                     <ol>
-                        <li>Download <code>OzServerPlugin-v&lt;version&gt;.zip</code> from the <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin/releases/latest" class="ui">latest release</a>.</li>
+                        <li>Download <code>OzServerPlugin-v&lt;version&gt;.zip</code> from the <a href="https://github.com/OzSystems/OzServer-Plugin/releases/latest" class="ui">latest release</a>.</li>
                         <li>Unzip it into <code>Documents\vatSys Files\Profiles\&lt;your profile&gt;\Plugins\OzServer-Plugin\</code>.</li>
                         <li>Restart vatSys.</li>
                     </ol>
@@ -509,7 +509,7 @@
                         </tbody>
                     </table>
                     <h3>Reporting a problem</h3>
-                    <p>Open an issue on <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin/issues/new/choose" target="_blank" rel="noopener">GitHub</a> and attach your log. You'll find it at <code>Documents\vatSys Files\ozserver_&lt;date&gt;.txt</code>. If another controller was involved, say what they were holding and doing: most problems involve two controllers.</p>
+                    <p>Open an issue on <a href="https://github.com/OzSystems/OzServer-Plugin/issues/new/choose" target="_blank" rel="noopener">GitHub</a> and attach your log. You'll find it at <code>Documents\vatSys Files\ozserver_&lt;date&gt;.txt</code>. If another controller was involved, say what they were holding and doing: most problems involve two controllers.</p>
                 </section>
             </main>
         </div>
@@ -523,7 +523,7 @@
                 <a href="/">Home</a>
                 <a href="/live-map">Live map</a>
                 <a href="/records">Records</a>
-                <a href="https://github.com/JoshuaMicallefYBSU/OzServer-Plugin">GitHub</a>
+                <a href="https://github.com/OzSystems/OzServer-Plugin">GitHub</a>
                 @include('partials.ozsystems')
             </div>
         </footer>
