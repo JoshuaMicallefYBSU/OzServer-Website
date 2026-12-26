@@ -402,6 +402,10 @@
             // ------------------------------------------------------------------------------------
             const apiBaseUrl = @json(rtrim(config('services.ozserver_api.url'), '/'));
             const POLL_INTERVAL_MS = 15000;
+            // The most often each is read, however many signals arrive. Plugins report positions every
+            // 5 seconds, so aircraft would not move any sooner for being read more often.
+            const AIRCRAFT_INTERVAL_MS = 5000;
+            const ROUTES_INTERVAL_MS = 30000;
             const FEED_LIMIT = 150;
 
             const DEFAULT_SERVERS = [
@@ -2031,8 +2035,40 @@
                 let timer = null;
                 return () => {
                     if (timer !== null) return;
-                    timer = setTimeout(() => { timer = null; fn(); }, waitMs);
+                    timer = setTimeout(() => { timer = null; if (!document.hidden) fn(); }, waitMs);
                 };
+            }
+
+            // Runs at once if it has been long enough since the last time, otherwise as soon as it has.
+            function paced(fn, gapMs) {
+                let timer = null;
+                let last = -Infinity;
+                const run = () => {
+                    timer = null;
+                    if (document.hidden) return;
+                    last = performance.now();
+                    fn();
+                };
+                return () => {
+                    if (timer !== null || document.hidden) return;
+                    const waitMs = last + gapMs - performance.now();
+                    if (waitMs <= 0) run(); else timer = setTimeout(run, waitMs);
+                };
+            }
+
+            const paceAircraft = paced(refreshAircraft, AIRCRAFT_INTERVAL_MS);
+            const paceRoutes = paced(refreshRoutes, ROUTES_INTERVAL_MS);
+
+            // Nothing is read while the page cannot be seen - another tab in front, or the window
+            // minimised. All of it is, once, on coming back.
+            function poll() {
+                if (document.hidden) return;
+                refreshOps();
+                refreshAtis();
+                refreshVatsimControllers();
+                paceAircraft();
+                paceRoutes();
+                retryShapes();
             }
 
             // The API pushes bare "something changed" signals per server; the page re-reads the
@@ -2045,7 +2081,7 @@
                 if (eventSource) eventSource.close();
                 if (streamRetry !== null) { clearTimeout(streamRetry); streamRetry = null; }
                 state.streamOpen = false;
-                const source = eventSource = new EventSource(apiUrl('/api/v1/events'));
+                const source = eventSource = new EventSource(apiUrl('/api/v1/events') + '&view=map');
                 eventSource.onopen = () => { state.streamOpen = true; renderStats(); };
                 eventSource.onerror = () => {
                     state.streamOpen = false;
@@ -2059,9 +2095,12 @@
                 };
                 const onOps = coalesce(refreshOps, 250);
                 eventSource.addEventListener('sectors', onOps);
-                eventSource.addEventListener('fdr', coalesce(refreshAircraft, 1000));
-                // Routes change far less often than positions.
-                eventSource.addEventListener('fdr', coalesce(refreshRoutes, 5000));
+                // "fdr" is a change of controller, state or label; "positions" is aircraft having moved.
+                for (const name of ['fdr', 'positions']) {
+                    eventSource.addEventListener(name, paceAircraft);
+                    // Routes change far less often than positions.
+                    eventSource.addEventListener(name, paceRoutes);
+                }
                 eventSource.addEventListener('atis', coalesce(refreshAtis, 250));
             }
 
@@ -2690,7 +2729,8 @@
                 await Promise.all([refreshOps(), refreshAircraft(), refreshAtis(), refreshVatsimControllers()]);
                 const fromHash = readHash();
                 if (fromHash) select(fromHash, { fromHash: true, fly: false });
-                setInterval(() => { refreshAll(); retryShapes(); }, POLL_INTERVAL_MS);
+                setInterval(poll, POLL_INTERVAL_MS);
+                document.addEventListener('visibilitychange', poll);
                 setAllRoutes(!!state.layers.routes);
                 document.getElementById('oz-routes-btn').addEventListener('click', () => setAllRoutes(!state.layers.routes));
                 subscribeToEvents();
